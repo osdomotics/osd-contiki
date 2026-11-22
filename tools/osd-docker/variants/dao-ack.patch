@@ -1,0 +1,11 @@
+--- a/platform/osd-merkur-256/contiki-conf.h
++++ b/platform/osd-merkur-256/contiki-conf.h
+@@ -182,7 +182,7 @@
+ //#define RPL_CONF_DEFAULT_LIFETIME_UNIT 5
+ #define RPL_CONF_DEFAULT_LIFETIME 30
+ #define RPL_CONF_WITH_MC 1
+-//#define RPL_CONF_WITH_DAO_ACK 1
++#define RPL_CONF_WITH_DAO_ACK 1
+ //#define RPL_CONF_RPL_REPAIR_ON_DAO_NACK 1
+ #define RPL_CONF_LEAF_ONLY 0
+ //#define RPL_CONF_DIO_REFRESH_DAO_ROUTES 1

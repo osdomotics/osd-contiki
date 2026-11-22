@@ -1,0 +1,11 @@
+--- a/examples/osd/rpl-border-router/border-router.c
++++ b/examples/osd/rpl-border-router/border-router.c
+@@ -109,7 +109,7 @@
+ 
+   PROCESS_END();
+ }
+-AUTOSTART_PROCESSES(&border_router_process,&webserver_nogui_process,&auto_repair);
++AUTOSTART_PROCESSES(&border_router_process,&webserver_nogui_process);
+ 
+ static const char *TOP = "<html><head><title>ContikiRPL</title></head><body>\n";
+ static const char *BOTTOM = "</body></html>\n";

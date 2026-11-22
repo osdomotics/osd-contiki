@@ -1,0 +1,39 @@
+--- a/core/net/rpl/rpl-dag.c
++++ b/core/net/rpl/rpl-dag.c
+@@ -453,6 +453,7 @@
+     return 0;
+   }
+   RPL_STAT(rpl_stats.root_repairs++);
++  printf("DBG repair_root called\n");
+ 
+   RPL_LOLLIPOP_INCREMENT(instance->current_dag->version);
+   RPL_LOLLIPOP_INCREMENT(instance->dtsn_out);
+@@ -1458,7 +1459,7 @@
+   if(dag != NULL && instance != NULL) {
+     if(lollipop_greater_than(dio->version, dag->version)) {
+       if(dag->rank == ROOT_RANK(instance)) {
+-        PRINTF("RPL: Root received inconsistent DIO version number (current: %u, received: %u)\n", dag->version, dio->version);
++        printf("DBG root got newer ver cur=%u rx=%u from %02x%02x\n", dag->version, dio->version, from->u8[14], from->u8[15]);
+         dag->version = dio->version;
+         RPL_LOLLIPOP_INCREMENT(dag->version);
+         rpl_reset_dio_timer(instance);
+--- a/core/net/rpl/rpl-ext-header.c
++++ b/core/net/rpl/rpl-ext-header.c
+@@ -109,6 +109,7 @@
+       }
+     }
+     RPL_STAT(rpl_stats.forward_errors++);
++    printf("DBG forward error\n");
+     /* Trigger DAO retransmission */
+     rpl_reset_dio_timer(instance);
+     /* drop the packet as it is not routable */
+--- a/examples/osd/rpl-border-router/border-router.c
++++ b/examples/osd/rpl-border-router/border-router.c
+@@ -429,6 +429,7 @@
+     PRINTF("clock_seconds=%d\n", clock_seconds());
+     PROCESS_YIELD();
+     if (ev == sensors_event && data == &button_sensor) {
++      printf("DBG button event\n");
+       PRINTF("Initiating global repair\n");
+       rpl_repair_root(RPL_DEFAULT_INSTANCE);
+     }

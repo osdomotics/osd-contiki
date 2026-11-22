@@ -32,14 +32,21 @@ case "${1:-}" in
     build)
         ex="${2:?example dir}"; part="${3:-0}"; shift 3 || shift $#
         # PROG=<name> picks one program if the Makefile builds several
-        name="$(basename "$ex")${PROG:+-$PROG}-$part"
+        name="$(basename "$ex")${PROG:+-$PROG}${TAG:+-$TAG}-$part"
         mkdir -p "$OUT"
-        run -v "$REPO:/repo:ro" -v "$(cd "$OUT" && pwd):/out" "$IMAGE" bash -c "
+        # PATCH=<file.patch> is applied (patch -p1, repo root) to the throw-away
+        # copy only, so experiments do not touch the working tree.  TAG=<x> names the hex.
+        pmount=(); pcmd=true
+        if [ -n "${PATCH:-}" ]; then
+            pmount=(-v "$(readlink -f "$PATCH"):/patch.diff:ro"); pcmd="patch -p1 -d /tmp/c < /patch.diff"
+        fi
+        run "${pmount[@]}" -v "$REPO:/repo:ro" -v "$(cd "$OUT" && pwd):/out" "$IMAGE" bash -c "
             set -e
             mkdir /tmp/c && cd /tmp/c
             # copy working tree (tracked + untracked, no build products, no .git)
             tar -C /repo --exclude=.git --exclude='*.o' --exclude='*.a' --exclude='obj_*' \
                 --exclude='*.osd-merkur-256.[0-9]*' -cf - . | tar -xf -
+            $pcmd
             cd '$ex'
             exe='${PROG:-}'
             [ -n \"\$exe\" ] || exe=\$(sed -n 's/^EXE *= *//p; s/^CONTIKI_PROJECT *= *//p' Makefile | head -1 | cut -d' ' -f1)
