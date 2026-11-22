@@ -1,0 +1,5 @@
+# The Rime build of this sniffer resets right after boot on osd-merkur-256
+# (Rime/IPv4 path is untested on this platform, link addresses are 2 bytes);
+# the IPv6 stack, as used by the border router, is stable.
+override CONTIKI_WITH_RIME = 0
+override CONTIKI_WITH_IPV6 = 1

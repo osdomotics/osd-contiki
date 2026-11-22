@@ -76,6 +76,11 @@ void clock_adjust_ticks(clock_time_t howmany);
 /* COM port to be used for SLIP connection. This is usually UART0. */
 #define SLIP_PORT RS232_PORT_0
 
+/* Default baud rate on RS232 port 0 (SLIP, debug output); override in project-conf.h */
+#ifndef RS232_BAUDRATE
+#define RS232_BAUDRATE USART_BAUD_38400
+#endif
+
 /* Pre-allocated memory for loadable modules heap space (in bytes)*/
 /* Default is 4096. Currently used only when elfloader is present. Not tested on Raven */
 //#define MMEM_CONF_SIZE 256
