@@ -140,7 +140,7 @@ do_all_chan_cca(int *cca, int try)
   for(j = 0; j < 16; j++) {
     set_chan(j+11);
     cca[j] = 0;
-#ifdef CONTIKI_TARGET_AVR_RSS2
+#if defined(CONTIKI_TARGET_AVR_RSS2) || defined(CONTIKI_TARGET_OSD_MERKUR_256)
     watchdog_periodic();
 #endif
     NETSTACK_RADIO.on();
