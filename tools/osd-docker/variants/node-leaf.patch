@@ -1,0 +1,11 @@
+--- a/examples/osd/merkurboard/project-conf.h
++++ b/examples/osd/merkurboard/project-conf.h
+@@ -60,6 +60,8 @@
+ //#define NETSTACK_CONF_RDC              nullrdc_driver
+ 
+ /* Disabling TCP on CoAP nodes. */
++#undef RPL_CONF_LEAF_ONLY
++#define RPL_CONF_LEAF_ONLY 1
+ #undef UIP_CONF_TCP
+ #define UIP_CONF_TCP                   0
+ 

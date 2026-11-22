@@ -1,0 +1,11 @@
+--- a/examples/osd/merkurboard/er-example-server.c
++++ b/examples/osd/merkurboard/er-example-server.c
+@@ -115,6 +115,8 @@
+   PRINTF("REST max chunk: %u\n", REST_MAX_CHUNK_SIZE);
+ 
+   hw_init();
++  /* always-on router: no radio duty cycling (like the repeater boards) */
++  NETSTACK_MAC.off(1);
+   /* Initialize the REST engine. */
+   rest_init_engine();
+ 
