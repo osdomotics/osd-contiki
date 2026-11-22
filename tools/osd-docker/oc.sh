@@ -31,7 +31,8 @@ case "${1:-}" in
         ;;
     build)
         ex="${2:?example dir}"; part="${3:-0}"; shift 3 || shift $#
-        name="$(basename "$ex")-$part"
+        # PROG=<name> picks one program if the Makefile builds several
+        name="$(basename "$ex")${PROG:+-$PROG}-$part"
         mkdir -p "$OUT"
         run -v "$REPO:/repo:ro" -v "$(cd "$OUT" && pwd):/out" "$IMAGE" bash -c "
             set -e
@@ -40,13 +41,14 @@ case "${1:-}" in
             tar -C /repo --exclude=.git --exclude='*.o' --exclude='*.a' --exclude='obj_*' \
                 --exclude='*.osd-merkur-256.[0-9]*' -cf - . | tar -xf -
             cd '$ex'
-            exe=\$(sed -n 's/^EXE *= *//p; s/^CONTIKI_PROJECT *= *//p' Makefile | head -1)
+            exe='${PROG:-}'
+            [ -n \"\$exe\" ] || exe=\$(sed -n 's/^EXE *= *//p; s/^CONTIKI_PROJECT *= *//p' Makefile | head -1 | cut -d' ' -f1)
             [ -n \"\$exe\" ] || exe=\$(basename \$(ls *.c | head -1) .c)
             faketime '$BL_DATE' make TARGET=osd-merkur-256 BOOTLOADER_PARTITION=$part \
                 \$exe.osd-merkur-256.$part-combined.hex $* > /out/$name.log 2>&1 \
                 || { tail -40 /out/$name.log; exit 1; }
-            avr-size \$(ls *.osd-merkur-256.$part | head -1)
-            cp \$(ls *.osd-merkur-256.$part-combined.hex | head -1) /out/$name.hex
+            avr-size \$exe.osd-merkur-256.$part
+            cp \$exe.osd-merkur-256.$part-combined.hex /out/$name.hex
         "
         echo "-> $OUT/$name.hex"
         ;;

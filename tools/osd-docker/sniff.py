@@ -113,6 +113,7 @@ def capture(s, seconds, out, link, stats):
             data = frame + (b"\0\0" if link == LINKTYPE_FCS else b"")
             if out:
                 out.write(struct.pack("<IIII", int(now), int((now % 1) * 1e6), len(data), len(data)) + data)
+                out.flush()
             n += 1
             m = parse_mhr(frame)
             if m:

@@ -15,7 +15,9 @@
 #include "dev/radio.h"
 
 // default settings
-#define CHANNEL_802_15_4          11     // default frequency (11-26) 
+#ifndef CHANNEL_802_15_4
+#define CHANNEL_802_15_4          11     // default frequency (11-26), override with -DCHANNEL_802_15_4=nn
+#endif
 
 // end default settings
 
