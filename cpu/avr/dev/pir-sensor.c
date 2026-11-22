@@ -11,8 +11,10 @@ const struct sensors_sensor pir_sensor;
 static struct timer debouncetimer;
 static int status(int type);
 static int enabled = 0;
-struct sensors_sensor *sensors[1];
-unsigned char sensors_flags[1];
+/*
+ * struct sensors_sensor *sensors[1];
+ * unsigned char sensors_flags[1];
+*/
 
 #define PIR_BIT INTF6
 #define PIR_CHECK_IRQ() (EIFR & PIR_BIT) ? 0 : 1

@@ -71,7 +71,7 @@ AVRDUDE_BAUD_OPTION=-b 57600
 # Note that it really doesn't turn off erase: It doesn't issue an
 # explicit erase command (which is not implemented) but the bootloader
 # *always* does an implicit erase when programming.
-AVRDUDE_FLASH_OPTIONS=-D
+AVRDUDE_FLASH_OPTIONS=-D -V
 AVRDUDE_OPTIONS=$(AVRDUDE_BAUD_OPTION) $(AVRDUDE_FLASH_OPTIONS)
 AVRDUDE_MCU=m256rfr2
 

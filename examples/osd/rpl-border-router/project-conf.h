@@ -50,7 +50,7 @@
 #define REST_MAX_CHUNK_SIZE            64
 
 #ifndef QUEUEBUF_CONF_NUM
-#define QUEUEBUF_CONF_NUM          4
+#define QUEUEBUF_CONF_NUM          32
 #endif
 
 #undef UIP_CONF_BUFFER_SIZE
@@ -58,7 +58,7 @@
 
 
 #ifndef UIP_CONF_RECEIVE_WINDOW
-#define UIP_CONF_RECEIVE_WINDOW  60
+#define UIP_CONF_RECEIVE_WINDOW  300
 #endif
 
 #ifndef WEBSERVER_CONF_CFS_CONNS

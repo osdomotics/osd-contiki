@@ -62,6 +62,14 @@ void setup (void)
         printf ("BME280 found with id: 0x%lx\n", bme.sensorID());
     }
 
+/*
+    bme.setSampling(Adafruit_BME280::MODE_FORCED,
+                    Adafruit_BME280::SAMPLING_X1, // temperature
+                    Adafruit_BME280::SAMPLING_X1, // pressure
+                    Adafruit_BME280::SAMPLING_X1, // humidity
+                    Adafruit_BME280::FILTER_OFF   );
+*/
+    printf ("fertign mim init \n");
     // init coap resourcen
     rest_init_engine ();
     #pragma GCC diagnostic ignored "-Wwrite-strings"
@@ -95,9 +103,9 @@ void loop (void)
     dtostrf(bmphum , 0, 2, bmphum_s );
          
 // Debug Print
-//    printf("Temp: %s\n",bmptemp_s);
-//    printf("Press: %s\n",bmppress_s);
-//    printf("Altitude: %s\n",bmpalt_s);
-//    printf("atm: %s\n",bmpatm_s);
-//    printf("hum: %s\n",bmphum_s);   
+    printf("Temp: %s\n",bmptemp_s);
+    printf("Press: %s\n",bmppress_s);
+    printf("Altitude: %s\n",bmpalt_s);
+    printf("atm: %s\n",bmpatm_s);
+    printf("hum: %s\n\n",bmphum_s);   
 }

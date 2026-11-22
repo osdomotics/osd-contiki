@@ -18,12 +18,14 @@ extern "C" {
 #include "arduino-process.h"
 #include "rest-engine.h"
 #include "sketch.h"
+#include "ota-update.h"
+#include "net/netstack.h"
 
 extern volatile uint8_t mcusleepcycle;  // default 16
 
 // Data wire is plugged into port 2 on the Arduino
 #define ONE_WIRE_BUS 3
-#define TEMPERATURE_PRECISION 9
+#define TEMPERATURE_PRECISION 12
 
 // Setup a oneWire instance to communicate with any OneWire devices (not just Maxim/Dallas temperature ICs)
 OneWire oneWire(ONE_WIRE_BUS);
@@ -34,7 +36,7 @@ DallasTemperature dsensors(&oneWire);
 // arrays to hold device addresses
 DeviceAddress insideThermometer, outsideThermometer;
 
-extern resource_t res_dtemp1, res_dtemp2, res_battery;
+extern resource_t res_dtemp1, res_dtemp2, res_battery, res_cputemp, res_nbt, res_routes, res_smallest_rssi;
 float d_temp;
 char  d_temp_s[8];
 
@@ -114,7 +116,7 @@ void setup (void)
   // 
   // method 1: by index
   if (!dsensors.getAddress(insideThermometer, 0)) printf("Unable to find address for Device 0\n"); 
-  if (!dsensors.getAddress(outsideThermometer, 1)) printf("Unable to find address for Device 1\n"); 
+  //if (!dsensors.getAddress(outsideThermometer, 1)) printf("Unable to find address for Device 1\n"); 
 
   // method 2: search()
   // search() looks for the next device. Returns 1 if a new address has been
@@ -135,28 +137,37 @@ void setup (void)
   printAddress(insideThermometer);
   printf("\n");
 
-  printf("Device 1 Address: ");
-  printAddress(outsideThermometer);
-  printf("\n");
+  //printf("Device 1 Address: ");
+  //printAddress(outsideThermometer);
+  //printf("\n");
 
   // set the resolution to 9 bit
-  dsensors.setResolution(insideThermometer, 9);
-  dsensors.setResolution(outsideThermometer, 9);
+  dsensors.setResolution(insideThermometer, TEMPERATURE_PRECISION);
+  //dsensors.setResolution(outsideThermometer, 9);
 
   printf("Device 0 Resolution: ");
   printf("%d",dsensors.getResolution(insideThermometer)); 
   printf("\n");
 
-  printf("Device 1 Resolution: ");
-  printf("%d",dsensors.getResolution(outsideThermometer)); 
-  printf("\n");
+  //printf("Device 1 Resolution: ");
+  //printf("%d",dsensors.getResolution(outsideThermometer)); 
+  //printf("\n");
     // init coap resourcen
     rest_init_engine ();
     #pragma GCC diagnostic ignored "-Wwrite-strings"
     rest_activate_resource (&res_dtemp1, "s/t1/temp");
-    rest_activate_resource (&res_dtemp2, "s/t2/temp");
-    rest_activate_resource (&res_battery, "s/batter");
+    //rest_activate_resource (&res_dtemp2, "s/t2/temp");
+    rest_activate_resource (&res_battery, "s/battery");
+    rest_activate_resource (&res_cputemp, "s/cputemp");
+    rest_activate_resource (&res_nbt,           "s/nbt");
+    rest_activate_resource (&res_routes,        "s/routes");
+    rest_activate_resource (&res_smallest_rssi, "s/min_rssi");
+    OTA_ACTIVATE_RESOURCES();
     #pragma GCC diagnostic pop
+
+    //NETSTACK_MAC.off(1);
+    //mcu_sleep_off();
+
 }
 
 // at project-conf.h
@@ -172,7 +183,7 @@ void loop (void)
 
       // print the device information
       printData(insideThermometer,0);
-      printData(outsideThermometer,1);
+      //printData(outsideThermometer,1);
       mcu_sleep_on();
    
 //  debug only 

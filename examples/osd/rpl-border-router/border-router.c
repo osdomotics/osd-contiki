@@ -59,6 +59,7 @@ static uip_ipaddr_t prefix;
 static uint8_t prefix_set;
 
 PROCESS(border_router_process, "Border router process");
+PROCESS(auto_repair, "Automatically repair rpl");
 
 #if WEBSERVER==0
 /* No webserver */
@@ -108,7 +109,7 @@ PROCESS_THREAD(webserver_nogui_process, ev, data)
 
   PROCESS_END();
 }
-AUTOSTART_PROCESSES(&border_router_process,&webserver_nogui_process);
+AUTOSTART_PROCESSES(&border_router_process,&webserver_nogui_process,&auto_repair);
 
 static const char *TOP = "<html><head><title>ContikiRPL</title></head><body>\n";
 static const char *BOTTOM = "</body></html>\n";
@@ -365,6 +366,20 @@ set_prefix_64(uip_ipaddr_t *prefix_64)
     PRINTF("created a new RPL dag\n");
   }
 }
+
+PROCESS_THREAD(auto_repair, ev, data)
+{
+  static struct etimer et;
+  PROCESS_BEGIN();
+  while(1) {
+    etimer_set(&et, CLOCK_SECOND * 3600);
+    PRINTF("Initiating global repair\n");
+    rpl_repair_root(RPL_DEFAULT_INSTANCE);
+    PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&et));
+  }
+  PROCESS_END();
+}
+
 /*---------------------------------------------------------------------------*/
 PROCESS_THREAD(border_router_process, ev, data)
 {
@@ -411,6 +426,7 @@ PROCESS_THREAD(border_router_process, ev, data)
 #endif
 
   while(1) {
+    PRINTF("clock_seconds=%d\n", clock_seconds());
     PROCESS_YIELD();
     if (ev == sensors_event && data == &button_sensor) {
       PRINTF("Initiating global repair\n");

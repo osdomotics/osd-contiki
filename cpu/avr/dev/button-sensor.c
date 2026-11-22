@@ -35,8 +35,8 @@ static unsigned int pulses = 0;
 
 static int status(int type);
 static int enabled = 0;
-struct sensors_sensor *sensors[1];
-unsigned char sensors_flags[1];
+//struct sensors_sensor *sensors[1];
+//unsigned char sensors_flags[1];
 
 #define BUTTON_BIT INTF4
 #define BUTTON_CHECK_IRQ() (EIFR & BUTTON_BIT) ? 0 : 1
