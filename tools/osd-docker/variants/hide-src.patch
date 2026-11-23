@@ -1,0 +1,30 @@
+--- a/cpu/avr/radio/rf230bb/rf230bb.c
++++ b/cpu/avr/radio/rf230bb/rf230bb.c
+@@ -1798,6 +1798,27 @@
+ 
+  /* Transfer the frame, stripping the footer, but copying the checksum */
+   framep=&(rxframe[rxframe_head].data[0]);
++#ifdef HIDE_SRC_LO
++  {
++    /* TEST ONLY: emulate distance by dropping frames from one 64 bit source
++     * (its EUI64 LSB == HIDE_SRC_LO).  The radio's hardware auto-ACK has
++     * already answered unicast frames; harmless as long as the hidden
++     * node never unicasts to us (it can not select us as parent). */
++    uint8_t dam = (framep[1] >> 2) & 3, sam = framep[1] >> 6, off = 3;
++    if(dam) {
++      off += 2 + (dam == 3 ? 8 : 2);
++    }
++    if(sam == 3) {
++      if(!(framep[0] & 0x40)) {
++        off += 2;               /* no PAN id compression: source PAN present */
++      }
++      if(len > off + 8 && framep[off] == HIDE_SRC_LO) {
++        flushrx();
++        return 0;
++      }
++    }
++  }
++#endif
+   memcpy(buf,framep,len-AUX_LEN+CHECKSUM_LEN);
+   rf230_last_correlation = rxframe[rxframe_head].lqi;
+ 

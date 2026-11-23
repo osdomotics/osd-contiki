@@ -100,7 +100,7 @@ def parse_mhr(f):
     return ftype, pan, (src[::-1].hex() if src else None)
 
 
-def capture(s, seconds, out, link, stats):
+def capture(s, seconds, out, link, stats, rssi_log=None):
     end = time.time() + seconds
     n = 0
     while time.time() < end:
@@ -115,6 +115,9 @@ def capture(s, seconds, out, link, stats):
                 out.write(struct.pack("<IIII", int(now), int((now % 1) * 1e6), len(data), len(data)) + data)
                 out.flush()
             n += 1
+            if rssi_log is not None:
+                m0 = parse_mhr(frame)
+                rssi_log.write("%.3f,%s,%d,%d\n" % (now, m0[2] if m0 and m0[2] else "", m0[0] if m0 else -1, rssi))
             m = parse_mhr(frame)
             if m:
                 key = (m[1], m[2], m[0])
@@ -146,9 +149,10 @@ def main():
         got = s.set_channel(ch)
         name = "%s_ch%d.pcap" % (a.out, ch) if a.scan else a.out
         stats = {}
-        with open(name, "wb") as f:
+        with open(name, "wb") as f, open(name + ".rssi.csv", "w") as rl:
             f.write(pcap_header(link))
-            n = capture(s, a.time, f, link, stats)
+            rl.write("t,src,type,rssi\n")
+            n = capture(s, a.time, f, link, stats, rl)
         print("channel %d: %d frames -> %s" % (got, n, name), flush=True)
         for (pan, src, ft), (c, r) in sorted(stats.items(), key=lambda kv: -kv[1][0]):
             print("   pan=%s src=%s type=%d  n=%d  rssi_avg=%.0f" %
