@@ -4,8 +4,9 @@
   netns-br.sh /dev/ttyUSB2 -- chaos.py --hours 4 \
         --node c918=/dev/ttyUSB0 --node c7d6=/dev/ttyUSB1 -o chaos.csv
 
-Every --period seconds one randomly chosen board is held in reset
-(RTS asserted = RESET low) for --down seconds, then released.  Before and
+Every --period seconds one randomly chosen board is kept off the network for
+--down seconds: it is reset every 2 s, so it never gets past the bootloader
+(whose timeout is ~3.6 s), then left alone.  Before and
 after, a probe loop pings every node once per --probe seconds.  Events and
 probe results go to one CSV:
 
@@ -15,8 +16,9 @@ probe results go to one CSV:
   back: seconds from release until the node answered again (incl. ~3.6 s
         bootloader delay)
 
-Holding RESET works with the CP2102/FTDI adapters because the board's RESET
-line follows RTS.  The border router is never reset (it is the gateway).
+A DTR pulse resets the board (the reset line is coupled to DTR on these
+adapters); it is NOT a held level, so "down" is done by repeating the pulse.
+The border router is never reset (it is the gateway).
 """
 import argparse
 import csv
@@ -41,15 +43,22 @@ class Board:
     def __init__(self, nid, dev):
         self.nid, self.dev = nid, dev
 
-    def hold(self):
-        self.p = serial.Serial(self.dev, 38400, timeout=0.1)
-        self.p.dtr = True; self.p.rts = False       # reset asserted (DTR alone is enough)
+    def pulse(self):
+        p = serial.Serial(self.dev, 38400, timeout=0.1)
+        p.dtr = False; p.rts = False; time.sleep(0.1)
+        p.dtr = True; p.rts = True; time.sleep(0.1)
+        p.dtr = False; p.rts = False
+        p.close()
+
+    def hold(self, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            self.pulse()
+            time.sleep(2)
 
     def release(self):
-        self.p.dtr = False; self.p.rts = False
-        t = time.time()
-        self.p.close()
-        return t
+        self.pulse()                     # one last reset, then it boots normally
+        return time.time()
 
 
 def main():
@@ -92,8 +101,7 @@ def main():
     while time.time() < stop:
         if time.time() >= nxt:
             b = random.choice(boards)
-            log("down", b.nid); b.hold()
-            time.sleep(a.down)
+            log("down", b.nid); b.hold(a.down)
             t = b.release(); waiting[b.nid] = t
             log("up", b.nid)
             nxt = time.time() + a.period

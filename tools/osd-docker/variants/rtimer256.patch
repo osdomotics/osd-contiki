@@ -1,0 +1,11 @@
+--- a/platform/osd-merkur-256/contiki-conf.h
++++ b/platform/osd-merkur-256/contiki-conf.h
+@@ -271,6 +271,8 @@
+ #define NETSTACK_CONF_RADIO       rf230_driver
+ /* The radio needs to interrupt during an rtimer interrupt */
+ #define RTIMER_CONF_NESTED_INTERRUPTS 1
++/* finer rtimer: at prescaler 1024 CCA_CHECK_TIME is 1 tick = 64 us (nominal 122 us); 256 -> 7 ticks = 112 us, 16 bit timer wraps after 1.05 s */
++#define RTIMER_ARCH_PRESCALER 256UL
+ #define RF230_CONF_AUTOACK        1
+ /* A 0 here means non-extended mode; 1 means extended mode with no retry, >1 for retrys */
+ /* Contikimac strobes on its own, but hardware retries are faster */
