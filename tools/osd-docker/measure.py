@@ -45,13 +45,15 @@ def coap(a, path, timeout=10):
 
 
 def routes(br):
+    """Parse the border router status page: neighbours and routes are in <pre> blocks."""
     try:
         html = urllib.request.urlopen("http://[%s]/" % br, timeout=10).read().decode("latin1")
     except Exception as e:
         return None, None, repr(e)[:60]
-    nbr = len(re.findall(r"fe80::", html))
-    rt = html.split("Routes")[-1] if "Routes" in html else ""
-    return nbr, len(re.findall(r"<li>", rt)), ""
+    parts = html.split("Routes")
+    nbr = len(set(re.findall(r"fe80::[0-9a-f:]+", parts[0])))
+    rt = len(re.findall(r"/128 \(via", parts[1])) if len(parts) > 1 else 0
+    return nbr, rt, ""
 
 
 def main():
