@@ -1,0 +1,10 @@
+--- a/platform/osd-merkur-256/contiki-conf.h
++++ b/platform/osd-merkur-256/contiki-conf.h
+@@ -185,6 +185,7 @@
+ //#define RPL_CONF_WITH_DAO_ACK 1
+ //#define RPL_CONF_RPL_REPAIR_ON_DAO_NACK 1
+ #define RPL_CONF_LEAF_ONLY 0
++#define RPL_CONF_MAX_RANKINC 256
+ //#define RPL_CONF_DIO_REFRESH_DAO_ROUTES 1
+ #define RPL_CONF_WITH_PROBING 1
+ #define RPL_MRHOF_CONF_SQUARED_ETX 1

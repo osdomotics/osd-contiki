@@ -1,0 +1,46 @@
+--- a/core/net/rpl/rpl-timers.c
++++ b/core/net/rpl/rpl-timers.c
+@@ -270,6 +270,7 @@
+   }
+ 
+   /* Send the DAO to the DAO parent set -- the preferred parent in our case. */
++  printf("D handle pp=%d dio_ok=%d\n", instance->current_dag->preferred_parent != NULL, dio_send_ok);
+   if(instance->current_dag->preferred_parent != NULL) {
+     PRINTF("RPL: handle_dao_timer - sending DAO\n");
+     /* Set the route lifetime to the default value. */
+@@ -314,6 +315,7 @@
+ schedule_dao(rpl_instance_t *instance, clock_time_t latency)
+ {
+   clock_time_t expiration_time;
++  printf("D sched lat=%u fe=%d exp=%d\n", (unsigned)latency, rpl_get_mode()==RPL_MODE_FEATHER, etimer_expired(&instance->dao_timer.etimer));
+ 
+   if(rpl_get_mode() == RPL_MODE_FEATHER) {
+     return;
+--- a/core/net/rpl/rpl-icmp6.c
++++ b/core/net/rpl/rpl-icmp6.c
+@@ -1102,6 +1102,7 @@
+   }
+ 
+   RPL_LOLLIPOP_INCREMENT(dao_sequence);
++  printf("D out seq=%u\n", dao_sequence);
+ #if RPL_WITH_DAO_ACK
+   /* set up the state since this will be the first transmission of DAO */
+   /* retransmissions will call directly to dao_output_target_seq */
+--- a/core/net/rpl/rpl-dag.c
++++ b/core/net/rpl/rpl-dag.c
+@@ -838,6 +838,7 @@
+       RPL_LOLLIPOP_INCREMENT(instance->dtsn_out);
+     }
+     /* The DAO parent set changed - schedule a DAO transmission. */
++    printf("D parent changed\n");
+     rpl_schedule_dao(instance);
+     rpl_reset_dio_timer(instance);
+ #if DEBUG
+@@ -1170,6 +1171,7 @@
+ 
+   ANNOTATE("#A join=%u\n", dag->dag_id.u8[sizeof(dag->dag_id) - 1]);
+ 
++  printf("D joined rank=%u\n", dag->rank);
+   rpl_reset_dio_timer(instance);
+   rpl_set_default_route(instance, from);
+ 
