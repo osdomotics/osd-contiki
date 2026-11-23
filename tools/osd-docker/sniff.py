@@ -31,11 +31,18 @@ def pcap_header(link):
 
 
 class Sniffer:
-    def __init__(self, dev, baud, boot_wait=6.0):
-        self.p = serial.Serial(dev, baud, timeout=0.2)
+    def __init__(self, dev, baud, boot_wait=0.0, reset=False):
+        """reset=True pulses DTR/RTS at open (needed for boards with RTS wired);
+        the default opens without touching the lines, which is what the
+        battery powered RX/TX-only sniffer needs: a reset would drop it into
+        the bootloader and it would stay there."""
+        self.dev, self.baud = dev, baud
+        self.p = serial.Serial()
+        self.p.port, self.p.baudrate, self.p.timeout = dev, baud, 0.2
+        if not reset:
+            self.p.dtr = False; self.p.rts = False
+        self.p.open()
         self.buf = bytearray()
-        # opening the port pulses DTR/RTS = board reset; the bootloader waits
-        # ~3.6 s before it starts the application
         time.sleep(boot_wait)
         self.p.reset_input_buffer()
 
@@ -57,7 +64,24 @@ class Sniffer:
 
     def poll(self):
         """Return list of (cmd, payload) read so far."""
-        self.buf += self.p.read(4096)
+        try:
+            self.buf += self.p.read(4096)
+        except (serial.SerialException, OSError):
+            # adapter hiccup: reopen WITHOUT toggling DTR/RTS (that would reset the board)
+            time.sleep(1)
+            try:
+                self.p.close()
+            except Exception:
+                pass
+            for _ in range(30):
+                try:
+                    self.p = serial.Serial()
+                    self.p.port, self.p.baudrate, self.p.timeout = self.dev, self.baud, 0.2
+                    self.p.dtr = False; self.p.rts = False
+                    self.p.open()
+                    break
+                except (serial.SerialException, OSError):
+                    time.sleep(2)
         out = []
         while True:
             i = self.buf.find(MAGIC)
@@ -136,10 +160,11 @@ def main():
     ap.add_argument("-t", "--time", type=int, default=60, help="seconds per channel")
     ap.add_argument("-o", "--out", required=True, help="pcap file (or prefix with --scan)")
     ap.add_argument("--nofcs", action="store_true")
+    ap.add_argument("--reset", action="store_true", help="pulse DTR/RTS at open (board with RTS wired, e.g. after flashing)")
     a = ap.parse_args()
     link = LINKTYPE_NOFCS if a.nofcs else LINKTYPE_FCS
 
-    s = Sniffer(a.device, a.baud)
+    s = Sniffer(a.device, a.baud, boot_wait=6.0 if a.reset else 0.0, reset=a.reset)
     if a.scan:
         lo, hi = (int(x) for x in a.channels.split("-"))
         chans = range(lo, hi + 1)
