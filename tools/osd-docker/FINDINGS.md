@@ -135,3 +135,31 @@ tools/osd-docker/analyze.py chaos.csv --pcap sniff.pcap
 (A = no-repair+rssi-fix; B = A+dao-ack; C = B+dis10; D = no-repair+rssi+dis10;
 Q = D+dio-doublings4; Q4/Q16 = Q+rate; M256 = Dn+maxrankinc256; R* = D+rtimer256;
 `*h` add HIDE_SRC_LO; `Dn*` add diag resources).
+
+## 7. Requirement from the user and what is still open (2026-11-24)
+
+**The routing node (repeater, like `ca2b`) must run WITHOUT duty cycling
+(radio always on).** The border router does this already
+(`NETSTACK_MAC.off(1)` in border-router.c). Sleeping leaves (plant nodes)
+keep ContikiMAC.
+
+- **All two-hop runs 9..17 above had the routing node c918 DUTY CYCLED**
+  (the merkurboard example does that) **and c7d6 was also a router
+  (`RPL_LEAF_ONLY 0`)**. They do NOT represent the target setup. The rate
+  runs (4 Hz, 16/18 Hz) also varied the wrong node. Treat sections 4 and the
+  rate results as "duty cycled router" only.
+- The doublings-4 effect (0 of 28 hangs) was found with a duty cycled router;
+  with an always-on router the hang mechanism may not exist at all
+  (it needs the router to miss the BR's DIO).  **Not yet measured.**
+- Built, flashed in the last session, not yet evaluated:
+  `variants/combined/QR.patch` (Q + `NETSTACK_MAC.off(1)` in the node =
+  always-on router, goes on c918) and `QLh.patch` (Q + `RPL_LEAF_ONLY 1` +
+  hide-src = sleeping leaf, goes on c7d6; border router = `q-br`).
+  A 7 min check (`dumps/run18/`) was meant to confirm that unicasts to the
+  router are no longer strobed (before: 15-25 copies/frame).
+- Next steps: (1) confirm in run18 that copies/frame to c918 drop to ~1;
+  (2) 4 h chaos run with this setup, with and without
+  `dio-doublings4` (patch `variants/dio-doublings4.patch`), to see whether
+  the doublings limit is still needed; (3) then the leaf rate (4/8/16 Hz) for
+  the sleeping node only; (4) battery cost of the leaf; (5) make the winner
+  the platform default instead of patches.
