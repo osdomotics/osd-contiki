@@ -1,0 +1,137 @@
+# ten-years-after: Findings (merkurboard, Contiki-OS fork, RPL stability)
+
+Branch `ten-years-after` in `osd-contiki` and `stk500boot_atmega256rfr2`.
+Everything below was measured on 4 boards on a desk (see "Limits"), PAN 0x5E57,
+channel 14, 2.4 GHz. Raw data: `/home/pr/work/osd/dumps/` (not in git, 125+ MB).
+
+## 0. Setup facts
+
+- Boards: atmega256rfr2 (deRFmega256), EUI64 `00:21:2e:ff:ff:00:<id>`.
+  - `c905` border router (BR), `c918` + `c7d6` nodes, `ca12` battery sniffer
+    (RX/TX only, no RTS), later: spare boards.
+  - Serial adapters ttyUSB0..2 (CP2102, RTS wired to RESET), sniffer on an FTDI
+    (`/dev/serial/by-path/pci-0000:7c:00.4-usb-0:1.2:1.0-port0`).
+- Bootloader: built reproducibly from `stk500boot_atmega256rfr2` HEAD in
+  Debian stretch (gcc-avr 4.9.2, avr-libc 1.8.0), `__DATE__` faked to
+  2018-08-27: **byte-identical** to the bootloader dump of a running router.
+  The EUI64 sits at flash 0x3e368 (not in EEPROM!). `bl.sh flash <last 2 bytes>`.
+  `flash.sh`/`autoflash.sh` of the repo derive the EUI64 from the EEPROM
+  (empty on these boards) and ran `make clean`: they destroyed a board.
+  Do not use them.
+- Fuses of all boards: lfuse 0xf6, hfuse 0x98, efuse 0xfe, lock 0xff.
+- Apps are built in a container (`tools/osd-docker/oc.sh`, same toolchain).
+  The hex files of 2020-07 could NOT be reproduced byte-exact (sizes differ
+  by ~1.5 %), unlike the bootloader. gcc 5.4 (buster) gives a different binary too.
+- A reset pulse (DTR/RTS) is a short pulse, not a held level: a board
+  "held" for 30 s answers again after ~15 s. `chaos.py` repeats the pulse
+  every 2 s so the board never leaves the bootloader (timeout ~3.6 s).
+- Opening a serial port pulses DTR/RTS (= reset). The battery sniffer has
+  no RTS: a reset there drops it into the bootloader. `sniff.py` therefore
+  opens without pulsing (use `--reset` for boards with RTS).
+- The sensniff example only works with the IPv6 stack on this platform
+  (the Rime build resets 3.6 s after boot) and at 250000 baud (500000
+  baud: commands are not accepted). rf_environment needed a watchdog feed.
+
+## 1. RF environment (2026-11-22, 2 min .. 5 min per channel, sniffer)
+
+- ch 11: ZigBee, PAN 0xb5be (NWK 2007, encrypted, coordinator 0x0000, routers
+  189d f599 9f63): not ours.
+- ch 26: the productive OSD net, PAN **0xbeef**, IPv6 prefix cdef, EUI
+  c9db c715 c851 ca2b c7ab; BR (cb:d2) was switched off, so c9db strobed
+  242 copies for ~2 s without a visible ACK (ContikiMAC strobe).
+- WLAN/CCA busy % (rf_environment, avg over thresholds):
+  ch 11-15: 1, ch 16-19: 20-22, ch 20: 1, ch 21/22: 4, ch 23-26: 1.
+  Test channel: **14** (quiet, far from ZigBee 11 and from ch 26).
+- Production PAN 0xcdef (named by the user) was not seen on any channel in
+  the 2-5 min windows, 0xabcd (compiled-in default) neither.
+
+## 2. Bugs found (code, independent of RF)
+
+1. **`etimer_set(&et, CLOCK_SECOND * 3600)` overflows on AVR** (16-bit int,
+   CLOCK_SECOND 128 -> 2048 ticks = **16 s**). The `auto_repair` process of
+   `examples/osd/rpl-border-router/border-router.c` (uncommitted in master,
+   preserved in WIP commit fb959c47a) called `rpl_repair_root()` every 16 s.
+   Sniffer: 114 DODAG version bumps in 30 min, interval 16.00 s (p10 14.8,
+   p90 17.2). Every bump resets Trickle and invalidates routes. Fix:
+   `variants/no-repair.patch` (or compute the delay in `clock_time_t`).
+2. **`rf230_last_rssi` is 0..84 (ED level), not dBm.** `guess_etx_from_rssi()`
+   clamps at -60 -> every link had ETX 1 -> parent choice random (c7d6 sat
+   behind duty cycled c918 instead of directly at the BR).
+   Fix = radio part of commit `c96feda1b` (branch fix_rssi_and_MIN_RX_POWER,
+   never in master): `variants/rssi-fix.patch`.
+3. Default Trickle `RPL_DIO_INTERVAL_DOUBLINGS` 8: DIO interval of the BR grows
+   to 2^20 ms = 17.5 min. See section 4.
+
+## 3. Results (30 min runs, direct neighbours; CoAP GET /test/hello success)
+
+| run | config | c918 | c7d6 |
+|---|---|---|---|
+| 1 | baseline (16 s repair, no rssi fix) | 91.9 % | 100 % |
+| 2 | same, other day | 39.3 % | 100 % |
+| 4 | no repair | 95.3 % | 47.3 % |
+| 5 | no repair + rssi fix (A) | 100 % | 100 % |
+| 6 | A + DIS 10 s (C), 45 min | 100 % | 100 % |
+
+Recovery after a single reset of c7d6 (ping, includes 3.6 s bootloader):
+A (DIS 60): 6.2 16.6 31.7 31.7 s; B (+DAO-ACK): 4.6 6.5 15.1 21.1 31.9;
+C (+DIS 10 s): 4.7 6.1 9.1 12.1 12.1 13.6.
+DAO-ACK made the BR send 72 % of all frames (strobed ACKs) and gained nothing.
+
+## 4. Two hop chain (BR - c918 duty cycled - c7d6), 4 h, one board taken off the
+air for 120 s every 15 min (`chaos.py`), then released
+
+Chain is forced in software: `-DHIDE_SRC_LO` drops frames of one source in
+`rf230_read` (TEST ONLY, `variants/hide-src.patch`).
+
+| run | config | answered c918 / c7d6 | recoveries > 2 min | median / max |
+|---|---|---|---|---|
+| 9 | A + DIS10 (D) | 87 % / 52 % | 3 of 14 | 27 s / 765 s |
+| 10 | D + MAX_RANKINC 256 | 68 % / 43 % | 5 of 13 | 26 / 829 |
+| 12 | D + rtimer prescaler 256 | 78 % / 44 % | 5 of 12 | 29 / 795 |
+| 14 | D + **DIO_INTERVAL_DOUBLINGS 4** | 91 % / 70 % | **0 of 14** | 25 / 41 |
+| 15 | same as 14 (repeat) | 95 % / 79 % | **0 of 14** | 27 / 120 |
+| 16 | 14 with 4 Hz channel check | 63 % / 28 % | 3 of 14 | 42 / 882 |
+| 17 | 14 with 16 (-> 18) Hz | running / see below | | |
+
+- Without the doublings limit: 13 of 39 recoveries took 600-800 s; with it
+  0 of 28 (P(0 of 14 | 33 %) = 0.3 %).
+- Mechanism of the 600 s hang (sniffer, run 12): c918 restarts, hears c7d6
+  (rank 1021 drifting up) before the BR, both pick each other, ranks go
+  411 -> 556 -> 678 -> 765 -> 65535 (infinite) within seconds. They stay
+  at 65535 until the BR's next DIO; the BR's Trickle interval had grown to
+  ~10-17 min (0-1 DIOs per 10 min seen), so c918 re-joined after 9.5 min.
+  With doublings 4 the BR sends ~9 DIOs per 10 min (max interval 66 s).
+  Cost: ~1 s of strobing per 10 min at 8 Hz; relevant for battery nodes only.
+- A single reset of one board (no 120 s outage): 8 of 8 recoveries 47-67 s,
+  no hang (run 13). The hang needs the outage window.
+- MAX_RANKINC 256, rtimer 256 and DAO-ACK did not help (see tables).
+
+## 5. Not verified / limits
+
+- Desk, 4 boards, one channel, no walls; the real ceiling boards have weak links.
+- ContikiMAC at 8 Hz only (4 Hz clearly worse, 16/18 Hz: see run 17).
+- ContikiMAC timing: with RTIMER_ARCH_PRESCALER 1024 (15625 Hz) CCA_CHECK_TIME is
+  1 tick = 64 us (nominal 122 us); prescaler 256 would give 112 us. No measurable
+  effect in run 12; the effect of a 64 us CCA on missed packets was not isolated.
+- Router with the radio always on (`variants/node-router.patch`) is built,
+  not measured.
+- `dio-doublings4` raises the control traffic; battery impact not measured.
+- The old firmware on the ceiling boards (old bootloader, no OTA) was not
+  touched.
+
+## 6. How to reproduce
+
+```
+tools/osd-docker/oc.sh image
+PATCH=variants/combined/Q.patch TAG=q PROG=er-example-server \
+   tools/osd-docker/oc.sh build examples/osd/merkurboard 0 \
+   'DEFINES=IEEE802154_CONF_PANID=0x5E57,CHANNEL_802_15_4=14'
+tools/osd-docker/netns-br.sh /dev/ttyUSB2 -- tools/osd-docker/chaos.py --hours 4 \
+   --node c918=/dev/ttyUSB0 --node c7d6=/dev/ttyUSB1 -o chaos.csv
+tools/osd-docker/sniff.py -d <dev> -c 14 -t 3600 -o sniff.pcap    # no reset on open
+tools/osd-docker/analyze.py chaos.csv --pcap sniff.pcap
+```
+`variants/combined/*.patch` are the stacked patch sets used in the runs
+(A = no-repair+rssi-fix; B = A+dao-ack; C = B+dis10; D = no-repair+rssi+dis10;
+Q = D+dio-doublings4; Q4/Q16 = Q+rate; M256 = Dn+maxrankinc256; R* = D+rtimer256;
+`*h` add HIDE_SRC_LO; `Dn*` add diag resources).
