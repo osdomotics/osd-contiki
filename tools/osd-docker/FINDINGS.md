@@ -163,3 +163,57 @@ keep ContikiMAC.
   the doublings limit is still needed; (3) then the leaf rate (4/8/16 Hz) for
   the sleeping node only; (4) battery cost of the leaf; (5) make the winner
   the platform default instead of patches.
+
+## 8. RFC conformance review of core/net/rpl (2026-11-24, code reading only)
+
+RFC texts: RFC 6550/6551/6552/6719/6206/9010 (kept outside git in
+`/home/pr/work/osd/rfc/`). Two read-only reviews; the items marked
+**verified** were re-read by hand in the code, the rest is the reviewers'
+reading (not run on hardware).
+
+### Defaults: MRHOF
+`rpl-conf.h:70` `RPL_SUPPORTED_OFS {&rpl_mrhof}`: MRHOF (RFC 6719) is the
+only objective function, OF0 (`rpl-of0.c`) is not compiled in. The platform
+changes it: `RPL_MRHOF_CONF_SQUARED_ETX 1` (link metric ETX^2/128, MAX_LINK_METRIC
+2048 and PARENT_SWITCH_THRESHOLD 160 instead of 512/192), `RPL_CONF_WITH_MC 1`
+with `RPL_DAG_MC_ETX`, `RPL_CONF_WITH_PROBING 1`, MinHopRankIncrease 128
+(RFC default 256), Trickle Imin 12 / doublings 8 (RFC default 3 / 20).
+
+### Deviations that probably matter for the observed hangs
+| # | Where | RFC | Class |
+|---|---|---|---|
+| 1 | `rpl-dag.c:810-814` `min_rank` is reset whenever there was no preferred parent ("slight departure from RFC6550") | 6550 8.2.2.4 | MUST violation, **verified** |
+| 2 | `best_parent` (`rpl-dag.c:854-896`) has no "candidate rank < own rank" filter; after `nullify_parents` the stale ranks of former children stay | 6550 8.2.1, 8.2.2.4 | weakness (needs #1) |
+| 3 | `rpl_process_parent_event` (`rpl-dag.c:1384-1395`): after a poisoned preferred parent `nullify_parent` makes `p != preferred_parent` true on the next check, so no `rpl_select_dag`, no local repair, no trickle reset | 6550 8.2.2.5-7 | SHOULD, reading |
+| 4 | A joined node at INFINITE_RANK sends **no DIS**: `rpl-timers.c:100` sends DIS only if `rpl_get_any_dag()==NULL`, but local repair keeps `joined=1` (`rpl-dag.c:1042`) | 6550 8.2.2.6 optional | not implemented, **verified**; consistent with "stays at infinity until the BR's next DIO" |
+| 5 | An own rank change without parent change does not reset trickle (`rpl-dag.c:846`) | 6550 8.3 | SHOULD, **verified** |
+| 6 | Neighbours heard only via multicast DIO become STALE after REACHABLE_TIME (10 min) and are excluded from `best_parent` (`rpl-dag.c:~880`) | allowed by 8.2.1 (6) | **inference**: a rarely-sending node ages out of the parent role |
+| 7 | `link-stats` allocates a nbr-table entry per heard frame, table has 20 entries, with the RPL policy no LRU fallback (`link-stats.c:197-203`, `nbr-table.c:211-222`) | n/a | **inference**: slow discovery with many neighbours |
+
+Mechanism inferred from #1+#2+#3+#4 (matches the measured ranks
+411->556->678->765->65535): after a reset one router picks the other (a former
+child), the cap L+MaxRankIncrease is re-armed on every detach, ranks climb and
+the node ends at infinity without DIS and without trickle reset; only the next
+DIO of the BR (Imax up to 17.5 min, hence the 600 s hangs) rescues it. This
+also explains why `dio-doublings4` helped (shorter BR DIO interval) and why
+`dis10` did not remove the hang (it only fires with no joined DAG).
+**Not yet tested on hardware.**
+
+### Interoperability suspects (INFERENCE about the peer, code facts)
+- Contiki sends an ETX metric container; RFC 6719 3.4/3.5 says MUST NOT.
+- Squared ETX makes advertised ranks incomparable with a standard MRHOF peer.
+- MRHOF only: a root announcing OF0 (e.g. a peer that defaults to OF0) is
+  dropped (`rpl-dag.c:1094-1100`); other MOP or an unknown MC type: DIO ignored.
+- SenderRank in the RPL hop-by-hop option is the full Rank, RFC says DAGRank
+  (`rpl-ext-header.c:127,142,499,575`): a peer sending DAGRank looks "closer"
+  on every upward packet -> false loop, R bit, drops, trickle resets.
+- Lollipop compare (`rpl-dag.c:263-274`) deviates from RFC 6550 7.2.
+- Imin/Imax from the network are not validated (`1UL<<(imin+doublings)` UB >= 32).
+Which peer the old failed interop attempt used is unknown; no traces of it
+in the repos (candidates in `github/`: contiki-ng 2018-03, foren6, `tsch`,
+`osd-contiki_tsch_try`, `test_dao_*.pcap` 2017-10).
+
+### Ideas to test (not applied)
+a) remove the `last_parent==NULL` min_rank reset; b) send DIS / reset trickle
+when `dag->rank==INFINITE_RANK`; c) reset trickle on any own rank change;
+d) SenderRank as DAGRank, `RPL_CONF_WITH_MC 0` for interop.
