@@ -1,0 +1,11 @@
+--- a/platform/osd-merkur-256/contiki-conf.h
++++ b/platform/osd-merkur-256/contiki-conf.h
+@@ -253,7 +253,7 @@
+ #define NETSTACK_CONF_MAC         csma_driver
+ #define NETSTACK_CONF_RDC         contikimac_driver
+ /* Default is two CCA separated by 500 usec */
+-#define NETSTACK_CONF_RDC_CHANNEL_CHECK_RATE   8
++#define NETSTACK_CONF_RDC_CHANNEL_CHECK_RATE   16
+ /* So without the header this needed for RPL mesh to form */
+ #define CONTIKIMAC_FRAMER_CONF_SHORTEST_PACKET_SIZE   43-18  //multicast RPL DIS length
+ /* Not tested much yet */

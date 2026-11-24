@@ -1,0 +1,10 @@
+--- a/core/net/rpl/rpl-timers.c
++++ b/core/net/rpl/rpl-timers.c
+@@ -162,6 +162,7 @@
+   instance = (rpl_instance_t *)ptr;
+ 
+   PRINTF("RPL: DIO Timer triggered\n");
++  rpl_print_neighbor_list();
+   if(!dio_send_ok) {
+     if(uip_ds6_get_link_local(ADDR_PREFERRED) != NULL) {
+       dio_send_ok = 1;
