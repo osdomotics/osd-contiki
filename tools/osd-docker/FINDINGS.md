@@ -241,25 +241,28 @@ Check run (7 min, no outages): unicasts to c918 are no longer strobed
 
 ### N2 (dumps/run20): standard Trickle with an always-on router
 - 1 of 14 recoveries > 2 min (c7d6, 13:01:26 -> 13:08:46 = 319 s; sniffer
-  covers it). Not enough runs to tell N1 (0 of 14) and N2 apart statistically
-  (N1 vs N2: 0/14 vs 1/14). The big difference to the old duty-cycled runs
-  (13 of 39 hangs of 600-800 s) is the always-on router, not the doublings.
-- Hang timeline (deduplicated sniffer, only RPL messages): c7d6 comes back
-  at 13:03:36 and sends DIS (13:03:36, 13:03:46), c918 answers with
-  multicast DIOs, c7d6 sends a DAO at 13:04:02, but then **c7d6 advertises
-  DIO rank 65535 to c918 at 13:04:12, 13:04:23, 13:04:26, 13:06:48, 13:08:34**
-  although c918 (rank 256) is the only router in reach. c7d6 is at INFINITE
-  rank and keeps its parent state of the previous parent attempt; it only
-  works again after c918 has sent a multicast DIS itself at 13:08:15
-  (c918 had lost its parent: the BR's DIO gap was 770 s then), c905
-  answered at once (DIO rank 128, 13:08:18), and c918 re-attached.
-- Root cause chain seen on air: BR DIO gaps with standard Trickle were
-  60-770 s (29 gaps > 60 s in 2.5 h, 6 of them > 400 s). In those gaps
-  c918 cannot confirm its parent; c7d6 then sees c918 flip between rank
-  256 and "no parent", and goes to rank 65535 (poison) and waits.
-- c918 itself only recovers from its own gap when it sends a DIS
-  (`dag == NULL`) after its parent is lost; the DIS interval is 60 s in
-  this build (no `dis10`).
+  covers it). N1 (doublings 4) had 0 of 14; 0/14 vs 1/14 cannot separate the
+  two configs statistically. Compared with the duty-cycled router runs
+  (13 of 39 hangs of 600-800 s without doublings, 0 of 28 with) the hang
+  rate is lower with the always-on router (1 of 14), but the hang is not
+  gone. The remaining hang is shorter (319 s, not 600+ s).
+- Hang timeline (deduplicated sniffer, RPL messages only; observed): c7d6
+  is back at 13:03:36 and sends DIS (13:03:36, 13:03:46); c918 answers with
+  DIOs (rank 256); c7d6 sends a DAO to c918 at 13:04:02 (so it had a parent
+  for a moment), but then **c7d6 sends DIOs with rank 65535 to c918 at
+  13:04:12, 13:04:23, 13:04:26, 13:06:48, 13:08:34**. At 13:08:15 c918
+  sends a multicast DIS, c905 answers at once (DIO rank 128, 13:08:18), c918
+  re-attaches (DAO to c905 at 13:08:22/26) and c7d6 is reachable at 13:08:46
+  (DAO c7d6 -> c918 at 13:08:33/44).
+- Observed in the same run: BR (c905) DIO gaps with standard Trickle
+  were 60-770 s (29 gaps > 60 s in 2.5 h, 6 of them > 400 s, one of 770 s
+  starting at 12:43:34 and 714 s at 12:56:24).
+- INFERENCE (not verified): c7d6 went to rank 65535 although c918 was in
+  reach, and recovered only when c918 itself re-joined via the BR. This
+  matches the code reading of section 8 (#3/#4: a node whose parent is
+  poisoned stays at INFINITE_RANK without re-selecting and without DIS), but
+  there is no log from c7d6's side to prove which path it took.
+  Whether the BR's long DIO gaps contributed is not shown by this data.
 - Sniffer note: `sniff.py` crashed at 13:23 on a truncated frame
-  (`parse_mhr` IndexError, fixed in this commit: truncated frames return None).
-  N2 data after 13:23 has no pcap, the chaos log is complete.
+  (`parse_mhr` IndexError, now returns None). N2 has no pcap after 13:23;
+  the chaos log is complete.
