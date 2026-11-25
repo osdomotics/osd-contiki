@@ -1,0 +1,45 @@
+diff --git a/core/net/rpl/rpl-dag.c b/core/net/rpl/rpl-dag.c
+index 2858063..9defd3f 100644
+--- a/core/net/rpl/rpl-dag.c
++++ b/core/net/rpl/rpl-dag.c
+@@ -807,9 +807,10 @@ rpl_select_dag(rpl_instance_t *instance, rpl_parent_t *p)
+   instance->of->update_metric_container(instance);
+   /* Update the DAG rank. */
+   best_dag->rank = rpl_rank_via_parent(best_dag->preferred_parent);
+-  if(last_parent == NULL || best_dag->rank < best_dag->min_rank) {
+-    /* This is a slight departure from RFC6550: if we had no preferred parent before,
+-     * reset min_rank. This helps recovering from temporary bad link conditions. */
++  if(best_dag->rank < best_dag->min_rank) {
++    /* RFC6550 8.2.2.4: keep L (min_rank) across detach/re-join of the same
++     * DODAG version; only a lower rank lowers it. (The original code also
++     * reset min_rank whenever there was no preferred parent.) */
+     best_dag->min_rank = best_dag->rank;
+   }
+ 
+@@ -1387,9 +1388,12 @@ rpl_process_parent_event(rpl_instance_t *instance, rpl_parent_t *p)
+     PRINTF("RPL: Unacceptable rank %u (Current min %u, MaxRankInc %u)\n", (unsigned)p->rank,
+         p->dag->min_rank, p->dag->instance->max_rankinc);
+     rpl_nullify_parent(p);
+-    if(p != instance->current_dag->preferred_parent) {
++    if(p != last_parent) {
+       return 0;
+     } else {
++      /* p was the preferred parent: rpl_nullify_parent() cleared it, so the
++       * old test above (p != preferred_parent) was true here and the node
++       * stayed at INFINITE_RANK without re-selecting and without advertising. */
+       return_value = 0;
+     }
+   }
+diff --git a/core/net/rpl/rpl-timers.c b/core/net/rpl/rpl-timers.c
+index 88c9835..a5acfa3 100644
+--- a/core/net/rpl/rpl-timers.c
++++ b/core/net/rpl/rpl-timers.c
+@@ -97,7 +97,7 @@ handle_periodic_timer(void *ptr)
+   /* handle DIS */
+ #if RPL_DIS_SEND
+   next_dis++;
+-  if(dag == NULL && next_dis >= RPL_DIS_INTERVAL) {
++  if((dag == NULL || dag->rank == INFINITE_RANK) && next_dis >= RPL_DIS_INTERVAL) {
+     next_dis = 0;
+     dis_output(NULL);
+   }

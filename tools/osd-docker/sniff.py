@@ -104,7 +104,15 @@ class Sniffer:
 
 
 def parse_mhr(f):
-    """Return (frame_type, pan, src) or None; minimal 802.15.4-2006 parse."""
+    """Return (frame_type, pan, src) or None; minimal 802.15.4-2006 parse.
+    Truncated or corrupt frames (the radio delivers some) give None."""
+    try:
+        return _parse_mhr(f)
+    except IndexError:
+        return None
+
+
+def _parse_mhr(f):
     if len(f) < 3:
         return None
     fc = f[0] | (f[1] << 8)
