@@ -231,6 +231,7 @@ Check run (7 min, no outages): unicasts to c918 are no longer strobed
 | N1 | Q (doublings 4), router always on, leaf sleeping 8 Hz | 94 % / 81 % | 99.9 % / 87.8 % | **0 of 14** | c918 21 / 26 s, c7d6 20 / 83 s |
 | N2 | D (standard Trickle, doublings 8), router always on, leaf sleeping 8 Hz | 92 % / 71 % | 99.8 % / 76.4 % | **1 of 14** (319 s, c7d6) | c918 14 / 26 s, c7d6 27 / 319 s |
 | N5 | D + `rpl-fixes.patch` (min_rank kept, re-select after poisoned parent, DIS at INFINITE rank) | 94 % / 63 % | 99.2 % / 72.9 % | **2 of 13** (c7d6: 239 s, 812 s) | c918 15 / 22 s, c7d6 38 / 812 s |
+| N6 | N5 + dbg-state (UART state line), router always on, leaf 8 Hz | 93 % / 61 % | 99.8 % / 67.5 % | 1 of 14 (c7d6: 644 s) | c918 16 / 26 s, c7d6 23 / 644 s |
 
 - N1 (`dumps/run19`): no hang >120 s in 14 recoveries (7 per node).
   c7d6 is only 96 % answered when both outages are excluded (leaf behind two hops
@@ -284,3 +285,45 @@ Check run (7 min, no outages): unicasts to c918 are no longer strobed
 - Next: N6 = N5 + `dbg-state.patch` (RPL state line every 10 s on the UART) with
   `chaos.py --uartlog`, to see rank / preferred parent / default route of
   c7d6 and c918 during a hang.
+
+### N6 (dumps/run22): the 644 s hang seen from both UARTs and the air
+Release of c7d6 at 22:19:43, first ping answered 22:30:27. Observed:
+- **c7d6 was fine the whole time**: its state line says `rank=384 min=384
+  joined=1 defrt=1 pp=18 nbrs: 18/256/128` in every sample from 22:19:59
+  to 22:30:46 (rank 384 via c918, preferred parent c918, default route set).
+  On the air it sends DIS (22:19:52), a DAO to c918 (22:19:59) and again at
+  22:30:17. Same sequence as in a normal recovery (21:28:48 DIS, 21:28:55
+  DAO, 21:28:57 first ping answered).
+- **c918 was fine too**: `rank=256 min=256 joined=1 defrt=1 pp=05`, it
+  forwards the DAO to c905 (22:19:59, 22:20:11, 22:20:27, ...).
+- c918's link metric to c7d6 (`d6/65535/<m>` in its table; the leaf
+  advertises INFINITE rank, as a leaf does) was **3580 at the release and
+  decayed with each sample (2145 at 22:24, 1822 at 22:25, 1437 at
+  22:26, 1146 at 22:28:44, 924, 755, 625 at 22:30:44)**. In the normal
+  recoveries it was also high at release (2592, 2547, 3633, 4608, 2728) and
+  the leaf came back after 18-25 s, so the metric alone is not the
+  discriminator.
+- On the air in the hang window (22:20-22:30:20) c905 sent 4 echo requests
+  to c7d6 (ip dst ..c7d6) and none was answered; c918 sent no frame with
+  an ICMPv6 type other than RPL (155) to c7d6 (6 unicast DIOs only).
+  The 4 requests reach c918 (c905 -> c918); c918 did not forward them to c7d6
+  (no `c918 > c7d6` echo request on the air). **c918 was not transmitting
+  them**, whereas in the normal recovery it forwarded the first request
+  within 2 s (21:28:57). No NS/NA appeared on the air in either window.
+- First ping answered at 22:30:27 immediately after c7d6's DAO at 22:30:17 and
+  a unicast DIO from c918 at 22:30:13 (previous DAO from c7d6: 22:19:59, so
+  c7d6 sent no DAO for 10 min, then one).
+- That the hang is on c918's forwarding side is the best-supported reading:
+  c918 drops (or does not send) packets for c7d6 while its own state and
+  c7d6's state both look healthy. **Not established: why.** Candidates are
+  the route/neighbour state at c918 for c7d6 (route installed from the DAO
+  at 22:19:59? NUD state of the c7d6 neighbour entry? the packet queue), and
+  the 3580 -> 625 decaying link metric, which only matters for choosing a
+  parent but also feeds `parent_has_usable_link()`. The UART line does not
+  print the route table; **next build: print `uip_ds6_route_lookup()` result for
+  c7d6, its nexthop and the neighbour state (`nbr->state`) every 10 s on c918.**
+- UART note: c7d6's UART output has corrupted characters (`ra??k`, `??=237`)
+  in about 70 % of the lines (the sleeping leaf's USART timing); lines are
+  still readable. c918's are clean.
+- The N5 fixes (min_rank / re-select / DIS at INFINITE) play no role in this
+  hang, since neither node is at INFINITE rank in it.
