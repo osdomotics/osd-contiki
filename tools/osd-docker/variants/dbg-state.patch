@@ -1,0 +1,34 @@
+diff --git a/core/net/rpl/rpl-timers.c b/core/net/rpl/rpl-timers.c
+index a5acfa3..8957da7 100644
+--- a/core/net/rpl/rpl-timers.c
++++ b/core/net/rpl/rpl-timers.c
+@@ -94,6 +94,29 @@ handle_periodic_timer(void *ptr)
+   }
+   rpl_recalculate_ranks();
+ 
++  /* TEST ONLY: one compact state line every 10 s on the UART */
++  {
++    static uint8_t dbg_tick;
++    if(++dbg_tick >= 10) {
++      rpl_parent_t *dp;
++      rpl_instance_t *di = rpl_get_default_instance();
++      dbg_tick = 0;
++      printf("DBG t=%lu dag=%u", (unsigned long)clock_seconds(), dag != NULL);
++      if(di != NULL && di->current_dag != NULL) {
++        printf(" rank=%u min=%u joined=%u defrt=%u pp=%02x", di->current_dag->rank,
++               di->current_dag->min_rank, di->current_dag->joined, di->def_route != NULL,
++               di->current_dag->preferred_parent != NULL ?
++               rpl_get_parent_ipaddr(di->current_dag->preferred_parent)->u8[15] : 0);
++        printf(" nbrs:");
++        for(dp = nbr_table_head(rpl_parents); dp != NULL; dp = nbr_table_next(rpl_parents, dp)) {
++          printf(" %02x/%u/%u", rpl_get_parent_ipaddr(dp)->u8[15], dp->rank,
++                 rpl_get_parent_link_metric(dp));
++        }
++      }
++      printf("\n");
++    }
++  }
++
+   /* handle DIS */
+ #if RPL_DIS_SEND
+   next_dis++;

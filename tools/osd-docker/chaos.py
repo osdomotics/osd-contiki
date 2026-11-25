@@ -40,15 +40,38 @@ def addr(prefix, nid):
 
 
 class Board:
-    def __init__(self, nid, dev):
+    def __init__(self, nid, dev, uartlog=None):
         self.nid, self.dev = nid, dev
+        # one persistent port: opening it resets the board once (as every
+        # pulse used to), and a reader thread can log the UART meanwhile
+        self.port = serial.Serial(dev, 38400, timeout=0.2)
+        self.plock = threading.Lock()
+        if uartlog:
+            threading.Thread(target=self._reader, args=(uartlog,), daemon=True).start()
+
+    def _reader(self, path):
+        with open(path, "a", buffering=1) as out:
+            buf = b""
+            while True:
+                try:
+                    with self.plock:
+                        chunk = self.port.read(256)
+                except (serial.SerialException, OSError):
+                    time.sleep(1)
+                    continue
+                buf += chunk
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    out.write("%.3f %s\n" % (time.time(), line.decode("latin-1").rstrip()))
+                if not chunk:
+                    time.sleep(0.05)
 
     def pulse(self):
-        p = serial.Serial(self.dev, 38400, timeout=0.1)
-        p.dtr = False; p.rts = False; time.sleep(0.1)
-        p.dtr = True; p.rts = True; time.sleep(0.1)
-        p.dtr = False; p.rts = False
-        p.close()
+        with self.plock:
+            p = self.port
+            p.dtr = False; p.rts = False; time.sleep(0.1)
+            p.dtr = True; p.rts = True; time.sleep(0.1)
+            p.dtr = False; p.rts = False
 
     def hold(self, seconds):
         end = time.time() + seconds
@@ -70,9 +93,13 @@ def main():
     ap.add_argument("--down", type=int, default=120, help="seconds a board stays in reset")
     ap.add_argument("--probe", type=int, default=15)
     ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--uartlog", help="directory: log each board's UART to <dir>/<id>.log")
     a = ap.parse_args()
 
-    boards = [Board(*n.split("=")) for n in a.node]
+    boards = []
+    for n in a.node:
+        nid, dev = n.split("=")
+        boards.append(Board(nid, dev, "%s/%s.log" % (a.uartlog, nid) if a.uartlog else None))
     lock = threading.Lock()
     f = open(a.out, "w", newline="")
     w = csv.writer(f)
