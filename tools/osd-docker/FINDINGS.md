@@ -248,21 +248,23 @@ Check run (7 min, no outages): unicasts to c918 are no longer strobed
   gone. The remaining hang is shorter (319 s, not 600+ s).
 - Hang timeline (deduplicated sniffer, RPL messages only; observed): c7d6
   is back at 13:03:36 and sends DIS (13:03:36, 13:03:46); c918 answers with
-  DIOs (rank 256); c7d6 sends a DAO to c918 at 13:04:02 (so it had a parent
-  for a moment), but then **c7d6 sends DIOs with rank 65535 to c918 at
-  13:04:12, 13:04:23, 13:04:26, 13:06:48, 13:08:34**. At 13:08:15 c918
-  sends a multicast DIS, c905 answers at once (DIO rank 128, 13:08:18), c918
-  re-attaches (DAO to c905 at 13:08:22/26) and c7d6 is reachable at 13:08:46
-  (DAO c7d6 -> c918 at 13:08:33/44).
+  DIOs (rank 256); c7d6 sends a DAO to c918 at 13:04:02, i.e. it had a
+  parent. **NOTE: the DIOs with rank 65535 that c7d6 sends are NORMAL.**
+  c7d6 is built `RPL_LEAF_ONLY 1`, and a leaf always advertises
+  INFINITE_RANK in its DIOs (`rpl-icmp6.c:496-498`). They say nothing about
+  c7d6 having lost its parent (an earlier version of this note read them as
+  "c7d6 went to infinite rank"; that was wrong).
+  At 13:08:15 c918 sends a multicast DIS, c905 answers at once (DIO rank
+  128, 13:08:18), c918 re-attaches (DAO to c905 at 13:08:22/26) and c7d6 is
+  reachable again at 13:08:46.
 - Observed in the same run: BR (c905) DIO gaps with standard Trickle
   were 60-770 s (29 gaps > 60 s in 2.5 h, 6 of them > 400 s, one of 770 s
   starting at 12:43:34 and 714 s at 12:56:24).
-- INFERENCE (not verified): c7d6 went to rank 65535 although c918 was in
-  reach, and recovered only when c918 itself re-joined via the BR. This
-  matches the code reading of section 8 (#3/#4: a node whose parent is
-  poisoned stays at INFINITE_RANK without re-selecting and without DIS), but
-  there is no log from c7d6's side to prove which path it took.
-  Whether the BR's long DIO gaps contributed is not shown by this data.
+- What this does and does not show: c918 sent a DIS at 13:08:15 and was
+  re-attached to c905 right after; c7d6 answered again about 30 s later.
+  The data does not show c7d6's own state (no log from the leaf) and does
+  not prove that c918 had lost its parent before 13:08:15. Section 8's
+  reading (#3-#5) is only a candidate explanation.
 - Sniffer note: `sniff.py` crashed at 13:23 on a truncated frame
   (`parse_mhr` IndexError, now returns None). N2 has no pcap after 13:23;
   the chaos log is complete.
