@@ -91,7 +91,7 @@ Chain is forced in software: `-DHIDE_SRC_LO` drops frames of one source in
 | 14 | D + **DIO_INTERVAL_DOUBLINGS 4** | 91 % / 70 % | **0 of 14** | 25 / 41 |
 | 15 | same as 14 (repeat) | 95 % / 79 % | **0 of 14** | 27 / 120 |
 | 16 | 14 with 4 Hz channel check | 63 % / 28 % | 3 of 14 | 42 / 882 |
-| 17 | 14 with 16 (-> 18) Hz | running / see below | | |
+| 17 | 14 with 16 (-> 18) Hz | aborted after 45 min (setup replaced, see section 7) | | |
 
 - Without the doublings limit: 13 of 39 recoveries took 600-800 s; with it
   0 of 28 (P(0 of 14 | 33 %) = 0.3 %).
@@ -217,3 +217,23 @@ in the repos (candidates in `github/`: contiki-ng 2018-03, foren6, `tsch`,
 a) remove the `last_parent==NULL` min_rank reset; b) send DIS / reset trickle
 when `dag->rank==INFINITE_RANK`; c) reset trickle on any own rank change;
 d) SenderRank as DAGRank, `RPL_CONF_WITH_MC 0` for interop.
+
+## 9. Always-on router runs (N series; BR + c918 radio always on, c7d6 sleeping leaf)
+
+Setup: BR `q-br`, c918 = `variants/combined/QR.patch` (Q + `NETSTACK_MAC.off(1)`),
+c7d6 = `QLh.patch` (Q + `RPL_LEAF_ONLY 1` + hide-src, ContikiMAC 8 Hz).
+4 h, every 900 s one of the two boards is held in reset for 120 s (chaos.py).
+Check run (7 min, no outages): unicasts to c918 are no longer strobed
+(1.0 copies/frame, before 15-25), c918 CoAP 100 % / 50 ms median.
+
+| run | config | answered c918 / c7d6 | outside own outage | recoveries > 2 min | median / max |
+|---|---|---|---|---|---|
+| N1 | Q (doublings 4), router always on, leaf sleeping 8 Hz | 94 % / 81 % | 99.9 % / 87.8 % | **0 of 14** | c918 21 / 26 s, c7d6 20 / 83 s |
+
+- N1 (`dumps/run19`): no hang >120 s in 14 recoveries (7 per node).
+  c7d6 is only 96 % answered when both outages are excluded (leaf behind two hops
+  with a 120 s router outage counted against it).
+- Not yet known whether the doublings limit is still needed with an always-on
+  router: N2 (same without it) decides.
+- Sniffer after 4 h: 81.6 k frames, BR and c918 ~35 k each (c918 as always-on
+  router sends as often as the BR), c7d6 5.5 k.
