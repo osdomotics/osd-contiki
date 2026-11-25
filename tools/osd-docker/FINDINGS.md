@@ -303,25 +303,33 @@ Release of c7d6 at 22:19:43, first ping answered 22:30:27. Observed:
   recoveries it was also high at release (2592, 2547, 3633, 4608, 2728) and
   the leaf came back after 18-25 s, so the metric alone is not the
   discriminator.
-- On the air in the hang window (22:20-22:30:20) c905 sent 4 echo requests
-  to c7d6 (ip dst ..c7d6) and none was answered; c918 sent no frame with
-  an ICMPv6 type other than RPL (155) to c7d6 (6 unicast DIOs only).
-  The 4 requests reach c918 (c905 -> c918); c918 did not forward them to c7d6
-  (no `c918 > c7d6` echo request on the air). **c918 was not transmitting
-  them**, whereas in the normal recovery it forwarded the first request
-  within 2 s (21:28:57). No NS/NA appeared on the air in either window.
-- First ping answered at 22:30:27 immediately after c7d6's DAO at 22:30:17 and
-  a unicast DIO from c918 at 22:30:13 (previous DAO from c7d6: 22:19:59, so
-  c7d6 sent no DAO for 10 min, then one).
-- That the hang is on c918's forwarding side is the best-supported reading:
-  c918 drops (or does not send) packets for c7d6 while its own state and
-  c7d6's state both look healthy. **Not established: why.** Candidates are
-  the route/neighbour state at c918 for c7d6 (route installed from the DAO
-  at 22:19:59? NUD state of the c7d6 neighbour entry? the packet queue), and
-  the 3580 -> 625 decaying link metric, which only matters for choosing a
-  parent but also feeds `parent_has_usable_link()`. The UART line does not
-  print the route table; **next build: print `uip_ds6_route_lookup()` result for
-  c7d6, its nexthop and the neighbour state (`nbr->state`) every 10 s on c918.**
+- **Probes vs. air (corrects an earlier version of this note):** the prober
+  sent 44 pings to c7d6 in the window 22:19:40-22:30:40, one answered.
+  Only **4** echo requests for c7d6 ever appeared on the air (c905 -> c918
+  at 22:20:12, :27, :42, :57; seq 33-39), c918 did **not** forward any of them to
+  c7d6, and then **none** left c905 until 22:30:27 (seq 79), 10 s after
+  c7d6's DAO of 22:30:17, after which c918 forwarded it at once and c7d6
+  answered. So ~40 of 44 probes were dropped **before the air**, at the
+  border router (or in tunslip6/the netns), and the 4 that got out were
+  not forwarded by c918 either. No NS/NA appeared on the air in the hang or
+  in a normal recovery.
+- Reading (INFERENCE, not verified): both c905 and c918 lacked a usable
+  route to c7d6 for most of the hang: c7d6's DAO of 22:19:59 was seen on
+  the air, but no further DAO came until 22:30:17 (leaf sends DAOs rarely
+  once it has joined). The route entry at c905/c918 may have been removed or
+  never installed (candidates: no-path handling, nexthop NBR state,
+  `uip_ds6_route_rm` after a dead nexthop in `tcpip.c:620-644`, or a DAO
+  that was rejected). **The route tables were not printed**, so which node
+  lost the route and why is open.
+- The hang is therefore NOT a leaf-side RPL state problem (c7d6 had
+  rank 384, parent c918, default route throughout) and not a rank/DIS
+  problem. It looks like missing downward route (DAO) state at the router
+  and/or the border router.
+- **Next build:** extend `dbg-state` with the route table (every route:
+  prefix, nexthop, lifetime) on c918, and on the BR print `uip_ds6_route_lookup`
+  for c7d6 and c918 every 10 s; capture the BR UART as well
+  (`--node c905=/dev/ttyUSB2` is not possible with `chaos.py` because it
+  resets nodes; add a read-only `--watch` option).
 - UART note: c7d6's UART output has corrupted characters (`ra??k`, `??=237`)
   in about 70 % of the lines (the sleeping leaf's USART timing); lines are
   still readable. c918's are clean.
