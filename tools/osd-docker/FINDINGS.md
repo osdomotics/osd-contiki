@@ -230,6 +230,7 @@ Check run (7 min, no outages): unicasts to c918 are no longer strobed
 |---|---|---|---|---|---|
 | N1 | Q (doublings 4), router always on, leaf sleeping 8 Hz | 94 % / 81 % | 99.9 % / 87.8 % | **0 of 14** | c918 21 / 26 s, c7d6 20 / 83 s |
 | N2 | D (standard Trickle, doublings 8), router always on, leaf sleeping 8 Hz | 92 % / 71 % | 99.8 % / 76.4 % | **1 of 14** (319 s, c7d6) | c918 14 / 26 s, c7d6 27 / 319 s |
+| N5 | D + `rpl-fixes.patch` (min_rank kept, re-select after poisoned parent, DIS at INFINITE rank) | 94 % / 63 % | 99.2 % / 72.9 % | **2 of 13** (c7d6: 239 s, 812 s) | c918 15 / 22 s, c7d6 38 / 812 s |
 
 - N1 (`dumps/run19`): no hang >120 s in 14 recoveries (7 per node).
   c7d6 is only 96 % answered when both outages are excluded (leaf behind two hops
@@ -268,3 +269,18 @@ Check run (7 min, no outages): unicasts to c918 are no longer strobed
 - Sniffer note: `sniff.py` crashed at 13:23 on a truncated frame
   (`parse_mhr` IndexError, now returns None). N2 has no pcap after 13:23;
   the chaos log is complete.
+
+### N5 (dumps/run21): RPL fixes 1-3 from section 8 do NOT remove the hang
+- 2 of 13 recoveries > 2 min, both c7d6 (239 s at 15:08, 812 s at 17:24; a
+  third silence of 1154 s at 15:25 -> 15:44 is the same kind). c918 recovered
+  6 of 6 within 22 s. N5 is not better than N2 (1 of 14) and N1 (0 of 14);
+  with the numbers so far it looks worse for c7d6, but 2/13 vs 1/14 is not
+  significant either. **The patch is therefore not a fix; the section 8
+  hypothesis (#1/#3/#4 as the hang mechanism) is NOT confirmed.**
+- Sniffer in the 1154 s window (15:27-15:44): c918 and c905 healthy
+  (pings, DAOs c918 -> c905 continue), c918 sends 6 unicast DIOs to c7d6
+  (each ~20 strobed copies), c7d6 sends no DAO between 15:27:17 and
+  15:44:26 and no DIS. c7d6's own state is not visible from the air.
+- Next: N6 = N5 + `dbg-state.patch` (RPL state line every 10 s on the UART) with
+  `chaos.py --uartlog`, to see rank / preferred parent / default route of
+  c7d6 and c918 during a hang.
