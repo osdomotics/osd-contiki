@@ -482,3 +482,35 @@ life=0` on c918; BR = seconds in which the BR route table lacks c7d6):
   The metric is the ETX of the c918 -> c7d6 *unicasts that go unanswered
   while the leaf is in reset*; whether a leaf that merely sleeps well also
   gets this is not measured (N1-N2: no logs).
+
+### N7: when does the leaf send its DAOs? (from the sniffer, c7d6 -> c918, offsets after the release)
+| released | first ping | DAOs of the leaf (offset s, seq) |
+|---|---|---|
+| 09:40 | 29 s | 16/241, **123/242**, 1033/241 (restart: reset by chaos), 1138/242 |
+| 09:57 | 13 s | 12/241, **117/242**, 1031/241, 1275/242 |
+| 10:14 | 11 s | 10/241, **254/242**, 1077/243, 1098/244, ... |
+| 10:48 | 23 s | 17/241, **657/242**, 1079/243, 1085/244, ... |
+| 11:39 | 19 s | 18/241, **1048/242**, 1057/243, ... |
+| 12:13 | 781 s | 15/241, **773/242**, 984/243, ... |
+| 13:04 | 27 s | 16/241, **698/242**, 1045/243, ... |
+- Observed: the leaf's first DAO (seq 241) comes ~10-18 s after every release,
+  and the **second one (seq 242) comes at very different times: 117-123 s
+  (09:40, 09:57), 254 s (10:14), 657-773 s (10:48, 12:13, 13:04), 1048 s
+  (11:39)**. The long orphan runs are exactly the outages where the second DAO
+  is late (657, 773, 698 s) *and* the route was removed after the first one.
+  In 11:39 the second DAO is also late (1048 s) but the route had not been
+  removed (metric 1682, rm 0), so the leaf stayed reachable.
+- That is consistent with: the leaf only registers once at boot and then
+  at its periodic interval (the DAO lifetime is 30 x 60 s = 1800 s, refresh at
+  900-1350 s), so a route that c918 deletes after the first DAO is not
+  re-registered for 10-13 min. The early second DAOs at 117-254 s are
+  not explained (they would rescue the route if it were removed; they
+  happened only when it was not).
+- **Fix candidates, to be tested, not applied:** (1) a router must not delete
+  the downward route of a neighbour because of the link metric
+  (`rpl_process_parent_event`, `rpl-dag.c:1375-1382`; routes should
+  expire by lifetime or by a no-path DAO), or only when that neighbour is
+  the preferred parent; (2) the leaf should send a second DAO soon after
+  the first (e.g. `RPL_DAO_DELAY` / re-DAO after a DTSN change) so that a
+  deleted route is re-registered within a minute or two; (3) the leaf
+  could re-register with a shorter lifetime. Each needs a run.
