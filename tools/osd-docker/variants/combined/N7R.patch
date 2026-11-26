@@ -1,0 +1,262 @@
+--- a/examples/osd/rpl-border-router/border-router.c
++++ b/examples/osd/rpl-border-router/border-router.c
+@@ -109,7 +109,7 @@
+ 
+   PROCESS_END();
+ }
+-AUTOSTART_PROCESSES(&border_router_process,&webserver_nogui_process,&auto_repair);
++AUTOSTART_PROCESSES(&border_router_process,&webserver_nogui_process);
+ 
+ static const char *TOP = "<html><head><title>ContikiRPL</title></head><body>\n";
+ static const char *BOTTOM = "</body></html>\n";
+diff --git a/cpu/avr/radio/rf230bb/rf230bb.c b/cpu/avr/radio/rf230bb/rf230bb.c
+index d56e1357e..8a35c8ed2 100644
+--- a/cpu/avr/radio/rf230bb/rf230bb.c
++++ b/cpu/avr/radio/rf230bb/rf230bb.c
+@@ -1152,13 +1152,14 @@ void rf230_warm_reset(void) {
+   /* Receiver sensitivity. If nonzero rf231/128rfa1 saves 0.5ma in rx mode */
+   /* Not implemented on rf230 but does not hurt to write to it */
+ #ifdef RF230_MIN_RX_POWER
+-#if RF230_MIN_RX_POWER > 84
+-#warning rf231 power threshold clipped to -48dBm by hardware register
++ #if RF230_MIN_RX_POWER > -48
++  #warning rf231 power threshold clipped to -48dBm by hardware register
+  hal_register_write(RG_RX_SYN, 0xf);
+-#elif RF230_MIN_RX_POWER < 0
+-#error RF230_MIN_RX_POWER can not be negative!
+-#endif
+-  hal_register_write(RG_RX_SYN, RF230_MIN_RX_POWER/6 + 1); //1-15 -> -90 to -48dBm
++ #elif RF230_MIN_RX_POWER < -90
++  #warning rf231 power threshold clipped to -90dBm by hardware register
++hal_register_write(RG_RX_SYN, 0x0);
++ #endif
++  hal_register_write(RG_RX_SYN, ((RF230_MIN_RX_POWER + 3 + 90) / 3)); //1-15 -> -90 to -48dBm
+ #endif
+ 
+   /* CCA energy threshold = -91dB + 2*SR_CCA_ED_THRESH. Reset defaults to -77dB */
+@@ -1675,6 +1676,7 @@ PROCESS_THREAD(rf230_process, ev, data)
+     HAL_LEAVE_CRITICAL_REGION();
+     PRINTF("rf230_read: %u bytes lqi %u\n",len,rf230_last_correlation);
+ 
++#if RF230_CONF_AUTOACK
+     if(is_promiscuous) {
+       uint8_t i;
+       unsigned const char * rxdata = packetbuf_dataptr();
+@@ -1692,7 +1694,7 @@ PROCESS_THREAD(rf230_process, ev, data)
+       for (i=0;i<len;i++)  putchar(rxdata[i]);
+       printf("\n");
+     }
+-
++#endif
+ #if DEBUG>1
+      {
+         uint8_t i;
+@@ -1838,7 +1840,7 @@ rf230_read(void *buf, unsigned short bufsize)
+ #else   //faster
+ #if RF230_CONF_AUTOACK
+  //   rf230_last_rssi = hal_subregister_read(SR_ED_LEVEL);  //0-84 resolution 1 dB
+-    rf230_last_rssi = hal_register_read(RG_PHY_ED_LEVEL);  //0-84, resolution 1 dB
++    rf230_last_rssi = hal_register_read(RG_PHY_ED_LEVEL) - 90;  //0-84, resolution 1 dB
+ #else
+ /* last_rssi will have been set at RX_START interrupt */
+ //  rf230_last_rssi = 3*hal_subregister_read(SR_RSSI);    //0-28 resolution 3 dB
+@@ -1909,10 +1911,11 @@ rf230_get_txpower(void)
+ }
+ 
+ /*---------------------------------------------------------------------------*/
+-uint8_t
++int8_t
+ rf230_get_raw_rssi(void)
+ {
+-  uint8_t rssi,state;
++  int8_t rssi;
++  uint8_t state;
+   bool radio_was_off = 0;
+ 
+   /*The RSSI measurement should only be done in RX_ON or BUSY_RX.*/
+@@ -1931,11 +1934,11 @@ rf230_get_raw_rssi(void)
+ #if 0   // 3-clock shift and add is faster on machines with no hardware multiply
+ /* avr-gcc may have an -Os bug that uses the general subroutine for multiplying by 3 */
+      rssi = hal_subregister_read(SR_RSSI);      //0-28, resolution 3 dB
+-     rssi = (rssi << 1)  + rssi;                //*3
++     rssi = (rssi << 1) + rssi;                 //*3
+ #else  // 1 or 2 clock multiply, or compiler with correct optimization
+      rssi = 3 * hal_subregister_read(SR_RSSI);
+ #endif
+-
++     rssi -= 90;
+   }
+ 
+   if(radio_was_off) {
+@@ -1981,7 +1984,7 @@ rf230_cca(void)
+     /* Disable rx transitions to busy (RX_PDT_BIT) */
+     /* Note: for speed this resets rx threshold to the compiled default */
+ #ifdef RF230_MIN_RX_POWER
+-    hal_register_write(RG_RX_SYN, RF230_MIN_RX_POWER/6 + 0x81);
++    hal_register_write(RG_RX_SYN, ((RF230_MIN_RX_POWER + 3 + 90) / 3) + 0x80); // 0x80 = stop frame reception
+ #else
+     hal_register_write(RG_RX_SYN, 0x80);
+ #endif
+@@ -2013,9 +2016,9 @@ rf230_cca(void)
+     radio_set_trx_state(RX_AACK_ON);
+ #endif
+ 
+-    /* Enable packet reception */
++    /* Enable packet reception (clr bit 7)*/
+ #ifdef RF230_MIN_RX_POWER
+-    hal_register_write(RG_RX_SYN, RF230_MIN_RX_POWER/6 + 0x01);
++    hal_register_write(RG_RX_SYN, ((RF230_MIN_RX_POWER + 3 + 90) / 3));
+ #else
+     hal_register_write(RG_RX_SYN, 0x00);
+ #endif
+diff --git a/cpu/avr/radio/rf230bb/rf230bb.h b/cpu/avr/radio/rf230bb/rf230bb.h
+index ccec0eb16..820968df1 100644
+--- a/cpu/avr/radio/rf230bb/rf230bb.h
++++ b/cpu/avr/radio/rf230bb/rf230bb.h
+@@ -225,7 +225,7 @@ void rf230_set_promiscuous_mode(bool isPromiscuous);
+ bool rf230_is_ready_to_send();
+ extern int8_t rf230_last_correlation,rf230_last_rssi,rf230_smallest_rssi;
+ 
+-uint8_t rf230_get_raw_rssi(void);
++int8_t rf230_get_raw_rssi(void);
+ int rf230_aes_encrypt_ecb(unsigned char *key, unsigned char *plain, unsigned char *cipher);
+ int rf230_aes_decrypt_ecb(unsigned char *key, unsigned char *cipher, unsigned char *plain);
+ int rf230_aes_encrypt_cbc(unsigned char *key, unsigned char *plain, int len, unsigned char *mic);
+--- a/platform/osd-merkur-256/contiki-conf.h
++++ b/platform/osd-merkur-256/contiki-conf.h
+@@ -192,8 +192,8 @@
+ #define LINK_STATS_CONF_INIT_ETX(stats) guess_etx_from_rssi(stats)
+ 
+ // mpr: maybe then startup is faster - needs try !!!
+-//#define  RPL_CONF_DIS_START_DELAY 1
+-//#define  RPL_CONF_DIS_INTERVAL 20
++#define  RPL_CONF_DIS_START_DELAY 1
++#define  RPL_CONF_DIS_INTERVAL 10
+ 
+ #endif
+ 
+--- a/examples/osd/merkurboard/er-example-server.c
++++ b/examples/osd/merkurboard/er-example-server.c
+@@ -115,6 +115,8 @@
+   PRINTF("REST max chunk: %u\n", REST_MAX_CHUNK_SIZE);
+ 
+   hw_init();
++  /* always-on router: no radio duty cycling (like the repeater boards) */
++  NETSTACK_MAC.off(1);
+   /* Initialize the REST engine. */
+   rest_init_engine();
+ 
+diff --git a/core/net/rpl/rpl-timers.c b/core/net/rpl/rpl-timers.c
+index a5acfa3..8957da7 100644
+--- a/core/net/rpl/rpl-timers.c
++++ b/core/net/rpl/rpl-timers.c
+@@ -94,6 +94,29 @@ handle_periodic_timer(void *ptr)
+   }
+   rpl_recalculate_ranks();
+ 
++  /* TEST ONLY: one compact state line every 10 s on the UART */
++  {
++    static uint8_t dbg_tick;
++    if(++dbg_tick >= 10) {
++      rpl_parent_t *dp;
++      rpl_instance_t *di = rpl_get_default_instance();
++      dbg_tick = 0;
++      printf("DBG t=%lu dag=%u", (unsigned long)clock_seconds(), dag != NULL);
++      if(di != NULL && di->current_dag != NULL) {
++        printf(" rank=%u min=%u joined=%u defrt=%u pp=%02x", di->current_dag->rank,
++               di->current_dag->min_rank, di->current_dag->joined, di->def_route != NULL,
++               di->current_dag->preferred_parent != NULL ?
++               rpl_get_parent_ipaddr(di->current_dag->preferred_parent)->u8[15] : 0);
++        printf(" nbrs:");
++        for(dp = nbr_table_head(rpl_parents); dp != NULL; dp = nbr_table_next(rpl_parents, dp)) {
++          printf(" %02x/%u/%u", rpl_get_parent_ipaddr(dp)->u8[15], dp->rank,
++                 rpl_get_parent_link_metric(dp));
++        }
++      }
++      printf("\n");
++    }
++  }
++
+   /* handle DIS */
+ #if RPL_DIS_SEND
+   next_dis++;
+diff --git a/core/net/ipv6/uip-ds6-route.c b/core/net/ipv6/uip-ds6-route.c
+index 3012139..7b2671e 100644
+--- a/core/net/ipv6/uip-ds6-route.c
++++ b/core/net/ipv6/uip-ds6-route.c
+@@ -468,6 +468,11 @@ uip_ds6_route_rm(uip_ds6_route_t *route)
+ {
+ #if (UIP_CONF_MAX_ROUTES != 0)
+   struct uip_ds6_route_neighbor_route *neighbor_route;
++  if(route != NULL) {
++    printf("DBG t=%lu route-rm %02x%02x life=%lu fl=%02x\n", (unsigned long)clock_seconds(),
++           route->ipaddr.u8[14], route->ipaddr.u8[15],
++           (unsigned long)route->state.lifetime, (unsigned)route->state.state_flags);
++  }
+ #if DEBUG != DEBUG_NONE
+   assert_nbr_routes_list_sane();
+ #endif /* DEBUG != DEBUG_NONE */
+diff --git a/core/net/rpl/rpl-ext-header.c b/core/net/rpl/rpl-ext-header.c
+index 7ae62b8..7a93906 100644
+--- a/core/net/rpl/rpl-ext-header.c
++++ b/core/net/rpl/rpl-ext-header.c
+@@ -510,6 +510,8 @@ update_hbh_header(void)
+           PRINTF("RPL: Forwarding error\n");
+           /* We should send back the packet to the originating parent,
+                 but it is not feasible yet, so we send a No-Path DAO instead */
++          printf("DBG t=%lu fwd-err nopath for %02x%02x\n", (unsigned long)clock_seconds(),
++                 UIP_IP_BUF->destipaddr.u8[14], UIP_IP_BUF->destipaddr.u8[15]);
+           PRINTF("RPL: Generate No-Path DAO\n");
+           parent = rpl_get_parent((uip_lladdr_t *)packetbuf_addr(PACKETBUF_ADDR_SENDER));
+           if(parent != NULL) {
+diff --git a/core/net/rpl/rpl-icmp6.c b/core/net/rpl/rpl-icmp6.c
+index b812ba4..b8688c8 100644
+--- a/core/net/rpl/rpl-icmp6.c
++++ b/core/net/rpl/rpl-icmp6.c
+@@ -764,6 +764,9 @@ dao_input_storing(void)
+ #endif
+ 
+   rep = uip_ds6_route_lookup(&prefix);
++  printf("DBG t=%lu dao-rx from %02x%02x tgt %02x%02x life=%u seq=%u route=%u\n",
++         (unsigned long)clock_seconds(), dao_sender_addr.u8[14], dao_sender_addr.u8[15],
++         prefix.u8[14], prefix.u8[15], (unsigned)lifetime, (unsigned)sequence, rep != NULL);
+ 
+   if(lifetime == RPL_ZERO_LIFETIME) {
+     PRINTF("RPL: No-Path DAO received\n");
+@@ -778,6 +781,8 @@ dao_input_storing(void)
+       PRINTF("\n");
+       RPL_ROUTE_SET_NOPATH_RECEIVED(rep);
+       rep->state.lifetime = RPL_NOPATH_REMOVAL_DELAY;
++      printf("DBG t=%lu nopath-set tgt %02x%02x\n", (unsigned long)clock_seconds(),
++             prefix.u8[14], prefix.u8[15]);
+ 
+       /* We forward the incoming No-Path DAO to our parent, if we have
+          one. */
+diff --git a/core/net/rpl/rpl-timers.c b/core/net/rpl/rpl-timers.c
+index 88c9835..4e88e72 100644
+--- a/core/net/rpl/rpl-timers.c
++++ b/core/net/rpl/rpl-timers.c
+@@ -84,6 +84,23 @@ handle_periodic_timer(void *ptr)
+   rpl_dag_t *dag = rpl_get_any_dag();
+ 
+   rpl_purge_dags();
++
++  /* TEST ONLY: route table every 10 s */
++  {
++    static uint8_t dbg_rt_tick;
++    if(++dbg_rt_tick >= 10) {
++      uip_ds6_route_t *rt;
++      dbg_rt_tick = 0;
++      printf("DBG t=%lu routes %u:", (unsigned long)clock_seconds(), uip_ds6_route_num_routes());
++      for(rt = uip_ds6_route_head(); rt != NULL; rt = uip_ds6_route_next(rt)) {
++        uip_ipaddr_t *nh = uip_ds6_route_nexthop(rt);
++        printf(" %02x%02x>%02x/%lu/%02x", rt->ipaddr.u8[14], rt->ipaddr.u8[15],
++               nh != NULL ? nh->u8[15] : 0, (unsigned long)rt->state.lifetime,
++               (unsigned)rt->state.state_flags);
++      }
++      printf("\n");
++    }
++  }
+   if(dag != NULL) {
+     if(RPL_IS_STORING(dag->instance)) {
+       rpl_purge_routes();

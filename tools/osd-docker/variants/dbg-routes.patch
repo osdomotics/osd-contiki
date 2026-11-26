@@ -1,0 +1,80 @@
+diff --git a/core/net/ipv6/uip-ds6-route.c b/core/net/ipv6/uip-ds6-route.c
+index 3012139..7b2671e 100644
+--- a/core/net/ipv6/uip-ds6-route.c
++++ b/core/net/ipv6/uip-ds6-route.c
+@@ -468,6 +468,11 @@ uip_ds6_route_rm(uip_ds6_route_t *route)
+ {
+ #if (UIP_CONF_MAX_ROUTES != 0)
+   struct uip_ds6_route_neighbor_route *neighbor_route;
++  if(route != NULL) {
++    printf("DBG t=%lu route-rm %02x%02x life=%lu fl=%02x\n", (unsigned long)clock_seconds(),
++           route->ipaddr.u8[14], route->ipaddr.u8[15],
++           (unsigned long)route->state.lifetime, (unsigned)route->state.state_flags);
++  }
+ #if DEBUG != DEBUG_NONE
+   assert_nbr_routes_list_sane();
+ #endif /* DEBUG != DEBUG_NONE */
+diff --git a/core/net/rpl/rpl-ext-header.c b/core/net/rpl/rpl-ext-header.c
+index 7ae62b8..7a93906 100644
+--- a/core/net/rpl/rpl-ext-header.c
++++ b/core/net/rpl/rpl-ext-header.c
+@@ -510,6 +510,8 @@ update_hbh_header(void)
+           PRINTF("RPL: Forwarding error\n");
+           /* We should send back the packet to the originating parent,
+                 but it is not feasible yet, so we send a No-Path DAO instead */
++          printf("DBG t=%lu fwd-err nopath for %02x%02x\n", (unsigned long)clock_seconds(),
++                 UIP_IP_BUF->destipaddr.u8[14], UIP_IP_BUF->destipaddr.u8[15]);
+           PRINTF("RPL: Generate No-Path DAO\n");
+           parent = rpl_get_parent((uip_lladdr_t *)packetbuf_addr(PACKETBUF_ADDR_SENDER));
+           if(parent != NULL) {
+diff --git a/core/net/rpl/rpl-icmp6.c b/core/net/rpl/rpl-icmp6.c
+index b812ba4..b8688c8 100644
+--- a/core/net/rpl/rpl-icmp6.c
++++ b/core/net/rpl/rpl-icmp6.c
+@@ -764,6 +764,9 @@ dao_input_storing(void)
+ #endif
+ 
+   rep = uip_ds6_route_lookup(&prefix);
++  printf("DBG t=%lu dao-rx from %02x%02x tgt %02x%02x life=%u seq=%u route=%u\n",
++         (unsigned long)clock_seconds(), dao_sender_addr.u8[14], dao_sender_addr.u8[15],
++         prefix.u8[14], prefix.u8[15], (unsigned)lifetime, (unsigned)sequence, rep != NULL);
+ 
+   if(lifetime == RPL_ZERO_LIFETIME) {
+     PRINTF("RPL: No-Path DAO received\n");
+@@ -778,6 +781,8 @@ dao_input_storing(void)
+       PRINTF("\n");
+       RPL_ROUTE_SET_NOPATH_RECEIVED(rep);
+       rep->state.lifetime = RPL_NOPATH_REMOVAL_DELAY;
++      printf("DBG t=%lu nopath-set tgt %02x%02x\n", (unsigned long)clock_seconds(),
++             prefix.u8[14], prefix.u8[15]);
+ 
+       /* We forward the incoming No-Path DAO to our parent, if we have
+          one. */
+diff --git a/core/net/rpl/rpl-timers.c b/core/net/rpl/rpl-timers.c
+index 88c9835..4e88e72 100644
+--- a/core/net/rpl/rpl-timers.c
++++ b/core/net/rpl/rpl-timers.c
+@@ -84,6 +84,23 @@ handle_periodic_timer(void *ptr)
+   rpl_dag_t *dag = rpl_get_any_dag();
+ 
+   rpl_purge_dags();
++
++  /* TEST ONLY: route table every 10 s */
++  {
++    static uint8_t dbg_rt_tick;
++    if(++dbg_rt_tick >= 10) {
++      uip_ds6_route_t *rt;
++      dbg_rt_tick = 0;
++      printf("DBG t=%lu routes %u:", (unsigned long)clock_seconds(), uip_ds6_route_num_routes());
++      for(rt = uip_ds6_route_head(); rt != NULL; rt = uip_ds6_route_next(rt)) {
++        uip_ipaddr_t *nh = uip_ds6_route_nexthop(rt);
++        printf(" %02x%02x>%02x/%lu/%02x", rt->ipaddr.u8[14], rt->ipaddr.u8[15],
++               nh != NULL ? nh->u8[15] : 0, (unsigned long)rt->state.lifetime,
++               (unsigned)rt->state.state_flags);
++      }
++      printf("\n");
++    }
++  }
+   if(dag != NULL) {
+     if(RPL_IS_STORING(dag->instance)) {
+       rpl_purge_routes();

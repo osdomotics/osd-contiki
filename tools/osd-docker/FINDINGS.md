@@ -387,3 +387,36 @@ windows (+ 90 s grace):
   DAO. **Not yet proven:** why c918 still lacks a route 8 s after having
   forwarded the DAO. N7 logs the route tables of c918 and the BR with wall
   clock to settle this.
+
+### N7 (dumps/run23, in progress): the mechanism, seen in c918's own log
+N7 = D + dbg-state on c7d6; c918 additionally prints the route table every
+10 s, DAO receptions, `route-rm` and the forward-error No-Path decision; the
+BR does the same with epoch stamps (`TUNLOG_TS=1`). Orphan run of 10:46-11:00
+(c7d6 released 10:48:27; **all observed**, times from the c918 UART):
+- 10:46:58 c918's link metric for c7d6 (`d6/65535/<m>` in its parent table)
+  is 1800, 10:47:08 **2812** (> `MAX_LINK_METRIC` 2048 with squared ETX), 3850 at
+  10:48:18, 2954 at 10:48:58, 2286 at 10:49:58, back under 2048 at 10:52:08.
+- 10:47:07 `route-rm c7d6 life=0 fl=02` on c918: the route to the leaf is
+  removed with lifetime 0, i.e. not by expiry. `routes 0:` follows.
+- While the route is gone, every packet for c7d6 triggers `fwd-err nopath for
+  c7d6` on c918 (10:47:20, :35, :50, 10:48:05, ...) and a No-Path DAO to c905.
+- 10:48:43 c7d6 registers again (`dao-rx from c7d6 ... life=30 seq=241`,
+  `route=0` before), route back at 10:48:48, **removed again at 10:48:51 with
+  lifetime 0** while the metric is 2954.
+- c7d6's next DAO, and with it the route, comes only at 10:59:23. The BR route
+  table shows c7d6 missing from 10:48:13 to 10:59:23; `no route` for c7d6 at
+  the BR for the whole time.
+Code path (read, not run): `rpl_process_parent_event` (`rpl-dag.c:1375-1382`)
+calls `rpl_remove_routes_by_nexthop()` (`rpl.c:211-224`, sets
+`state.lifetime = 0`) when `rpl_parent_is_reachable(p)` is false, and
+`rpl_parent_is_reachable` (`rpl-dag.c:214-228`) is false if the link metric
+exceeds `MAX_LINK_METRIC`. c918 keeps c7d6 in its parent table (the leaf's
+DIO with INFINITE rank still creates a parent entry), and the metric of that
+entry is driven by c918's unacknowledged unicasts to the sleeping leaf
+(`ETX_NOACK_PENALTY` 10, squared). **Reading (INFERENCE):** the router
+deletes its downward route to the leaf because the leaf's *uplink-less*
+neighbour entry has a bad ETX, although the leaf is not its parent; the route
+returns only with the leaf's next periodic DAO (lifetime 1800 s, refresh after
+900-1350 s), which matches the 10-13 min orphan runs.
+Not yet shown: that every long orphan run starts this way (counted at the end
+of N7), and that the N1-N2 hangs have the same cause.
