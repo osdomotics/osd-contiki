@@ -556,3 +556,17 @@ unchanged; same logs, 4 h, 14 outages.
   router that really loses a *child* (child gone for good) is that the route
   stays until its lifetime ends (<= 1800 s) or a No-Path DAO arrives: not
   tested, and a stale route for up to 30 min is the cost of the change.
+
+N8 remaining leaf failures (orphan.py rounds, router answering), by run length
+of consecutive 15 s probe rounds: 1 round: 87 runs (87 rounds), 2 rounds: 17
+runs, 3 rounds: 7 runs, 6 rounds: 1 run; the longest are 45 s (7 runs) and
+90 s (17:03). 87 of 148 failed rounds (59 %) are single lost pings. N8 has no
+run > 90 s outside the router-outage case above (compare N7: 570-675 s). Failure
+rate by time since the last release: <150 s 19 %, 150-300 s 23 %, > 300 s 20 %
+(N1: 23/4/2 %, N2: 29/23/13 %, N7: 35/39/30 %, N8 20/23/20 %): in N8 the
+fraction is flat, i.e. not driven by the release any more. Why N8's steady
+ping loss (20 %) is higher than N1's (2 %) and N2's (13 %) is **not explained**:
+N1 had `dio-doublings 4`, N2 and N8 not; N8 additionally has the debug output
+(UART printing on c918 and the BR every 10 s costs CPU time on the
+always-on router; not measured), so the absolute numbers of N7/N8 are not
+comparable to N1/N2.
