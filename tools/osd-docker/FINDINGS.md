@@ -514,3 +514,45 @@ life=0` on c918; BR = seconds in which the BR route table lacks c7d6):
   the first (e.g. `RPL_DAO_DELAY` / re-DAO after a DTSN change) so that a
   deleted route is re-registered within a minute or two; (3) the leaf
   could re-register with a shorter lifetime. Each needs a run.
+
+### N8 (dumps/run24): keep-leaf-routes (router/BR do not delete a leaf's route because of its link metric)
+Setup = N7 + `variants/keep-leaf-routes.patch` on c918 and the BR
+(`p->rank != INFINITE_RANK` in the check at `rpl-dag.c:1375`); leaf image
+unchanged; same logs, 4 h, 14 outages.
+- **Observed:** `route-rm c7d6` on c918: **0** (N7: 2 per leaf outage with metric
+  > 2048). The BR route table never lacked c7d6 after a leaf outage (0 s in all
+  seven leaf outages; N7: 400-510 s in three). Leaf outages with max
+  metric 4692 (14:20) and 2719 (15:28) recovered in 26 s and 21 s.
+- Leaf first-ping after release: n = 7, median 19 s, max 26 s (N7: 29, 13,
+  11, 23, 19, 781, 27 s; with orphan runs hidden in `back`).
+- orphan.py: leaf unreachable while the router answers 148/721 = **20.5 %**;
+  runs >= 120 s: **0** (N7: 3 runs 570-675 s, 32.0 %). The 20.5 % is mostly
+  the grace-less time right after each release: with `--grace 90` the orphan
+  counts the first 90 s of each reset window out already, the rest is single lost
+  pings (the leaf sleeps; ~1 ping in 8 is lost: see N1 ~4 %, N2 ~16 %).
+- **The fix removes the hang that N7 explained (route deleted by the metric check).**
+- **A second, different long outage appeared in N8, on the router outage of
+  14:37:26 (first ping 655 s).** Observed (c918 UART): c918 comes up with
+  `rank=65535 joined=1 defrt=0 pp=00`, **no parent, no DIO from the BR for 10.5 min**
+  (BR DIO gap 14:30:40 + 1049 s = 14:48:09), and at 14:48:09 the BR's DIO
+  arrives, c918 takes rank 256 / parent 05 immediately, and 10 s later the
+  leaf's DAO is accepted. Meanwhile c918 sent no DIS (the DAG is "joined"
+  at rank 65535, `rpl-timers.c:100`). BR DIO gaps with standard Trickle in
+  N8: 30 gaps > 90 s, the longest 1967 s (15:09), 1246 s (15:41), 1141 s
+  (16:34), 1049 s (14:30), 965 s (17:08). So a router that reboots in a long
+  BR Trickle gap stays detached for as long as the gap; the other router outages
+  recovered within 14-26 s because they fell in short gaps.
+- This is exactly the first mechanism of this document (sections 1/8: BR
+  Trickle interval up to 17.5 min, DIS only when `dag == NULL`), seen again in
+  the router's own log. `dio-doublings4` was the earlier mitigation and is
+  NOT in N8 (N8 is D = standard Trickle).
+- So after the fix two things remain, both measured: (1) the BR's Trickle gaps
+  (fix: `RPL_DIO_INTERVAL_DOUBLINGS 4`, already tested as Q/N1, or a router that
+  at INFINITE rank sends DIS / makes the BR reset Trickle: section 8 #5,
+  `rpl-timers.c:100` with `dag->rank == INFINITE_RANK`); (2) nothing
+  else was seen as a long outage in 14 outages.
+- Limits: one 4 h run; two nodes; a single threshold (2048, squared ETX);
+  the sample is small (7 leaf outages). The effect of keep-leaf-routes on a
+  router that really loses a *child* (child gone for good) is that the route
+  stays until its lifetime ends (<= 1800 s) or a No-Path DAO arrives: not
+  tested, and a stale route for up to 30 min is the cost of the change.
