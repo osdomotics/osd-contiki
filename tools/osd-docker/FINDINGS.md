@@ -335,3 +335,55 @@ Release of c7d6 at 22:19:43, first ping answered 22:30:27. Observed:
   still readable. c918's are clean.
 - The N5 fixes (min_rank / re-select / DIS at INFINITE) play no role in this
   hang, since neither node is at INFINITE rank in it.
+
+### Correction: "back" under-counts the hangs; orphan time (`orphan.py`, 2026-11-26)
+`chaos.py`'s `back` is the first answered ping after a release. A leaf that
+answers once and then drops out again (the N6 pattern) counted as recovered,
+so the "hangs > 2 min" columns above under-count. `orphan.py` counts probe
+rounds in which the router answered but the leaf did not, outside the reset
+windows (+ 90 s grace):
+
+| run | config | leaf unreachable while router answers | runs >= 120 s |
+|---|---|---|---|
+| N1 | Q (doublings 4) | 28/756 = 3.7 % | 1 (150 s) |
+| N2 | D (standard Trickle) | 120/753 = 15.9 % | 3 (510, 585, 195 s) |
+| N5 | D + rpl-fixes | 188/751 = 25.0 % | 4 (135, 795, 375, 705 s) |
+| N6 | D + rpl-fixes + dbg-state | 220/752 = 29.3 % | 5 (750, 390, 630, 705, 540 s) |
+
+- On this measure N1 (doublings 4) is clearly better than N2 (3.7 % vs
+  15.9 %; 1 vs 3 long runs). The earlier reading "doublings may no longer be
+  needed with an always-on router" is **not supported**; the earlier "1 of 14"
+  for N2 and "0 of 14" for N1 were under-counts. One run per config, so
+  this is still a single sample per arm.
+- N5/N6 (rpl-fixes) are not better than N2; if anything worse (single runs,
+  not significant). The fixes stay unproven; nothing supports adopting them.
+- In N6, 4 of 5 long runs start right after a leaf (c7d6) outage, one after a
+  router outage; the leaf outages at 20:01, 20:18 and 22:17-... differ in
+  outcome, so it is not deterministic.
+- BR `tunslip.log` of N6 (no wall clock, uptime counter calibrated to the
+  first probe, +-60 s): route table snapshots every 600 s show the BR route
+  to c7d6 **missing** (`None`) at 20:40, 20:50, 21:00, 21:20, 21:30, 21:40 and
+  present (lifetime ~1700 s) again at 21:10, 21:50; "no route ... dst=c7d6"
+  messages at the BR (slip-bridge) fall in the orphan runs (28-52 per
+  run, 0 outside). So during an orphan run the **border router has no route to
+  the leaf** and drops the probes itself.
+- On the air in the orphan run of 20:36-20:52 (observed): c918 sends
+  No-Path DAOs (lifetime 0) for c7d6 to c905 every 15 s (20:36:35 ...
+  20:37:27, seq 5) while c7d6 is in reset, then c7d6's DAO (lifetime 30, 20:37:50,
+  forwarded by c918 with seq 6) is **followed by No-Path DAOs for c7d6 again
+  at 20:37:58, :38:12, ... :38:57 (seq 6)**. The next DAO for c7d6 comes
+  only at 20:51:53 (leaf re-registration, lifetime unit 60 s x 30 =
+  1800 s, refresh after 900-1350 s). No-Path DAOs per outage: 1-4 in the
+  short recoveries, 10 in each of the five long ones (bursts of 141-161 s).
+- Reading (INFERENCE): the No-Path DAOs come from `rpl-ext-header.c:508-517`
+  (c918 gets a packet with the DOWN flag for c7d6 and has no route ->
+  forward error -> No-Path DAO to the sender). After c7d6's new DAO they still
+  arrive at c905 and mark its route NOPATH_RECEIVED (`rpl-icmp6.c:768-781`,
+  route removed after `RPL_NOPATH_REMOVAL_DELAY` 60 s). The Path Sequence of
+  the Transit Information option is not evaluated (`rpl-icmp6.c`
+  dao_input_storing: `pathsequence` commented out), so an old No-Path can
+  invalidate a newer registration (RFC 6550 9.5 / RFC 9010 require the
+  sequence check). The leaf then stays unregistered until its next periodic
+  DAO. **Not yet proven:** why c918 still lacks a route 8 s after having
+  forwarded the DAO. N7 logs the route tables of c918 and the BR with wall
+  clock to settle this.
