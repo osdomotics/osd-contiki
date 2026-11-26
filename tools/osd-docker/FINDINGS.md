@@ -420,3 +420,11 @@ returns only with the leaf's next periodic DAO (lifetime 1800 s, refresh after
 900-1350 s), which matches the 10-13 min orphan runs.
 Not yet shown: that every long orphan run starts this way (counted at the end
 of N7), and that the N1-N2 hangs have the same cause.
+
+Second orphan run in N7 (12:11:33 down, 12:13:35 released; observed in the same
+logs): c918 metric for c7d6 128 at 12:10:06, **2547 at 12:12:06**; `route-rm
+c7d6 life=0` at 12:12:07; c7d6's DAO at 12:13:50 (`route=0` before) installs the
+route again; **`route-rm c7d6 life=0` again at 12:14:03**; metric under 2048 at
+12:19:06; next DAO of c7d6 and the route back at 12:26:27 (first ping answered
+12:26:35 = 781 s after the release). BR route table: c7d6 present until
+12:13:10, absent 12:15:10-12:26:30. Same sequence as at 10:46-10:59.
