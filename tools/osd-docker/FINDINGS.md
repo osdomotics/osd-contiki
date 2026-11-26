@@ -428,3 +428,53 @@ route again; **`route-rm c7d6 life=0` again at 12:14:03**; metric under 2048 at
 12:19:06; next DAO of c7d6 and the route back at 12:26:27 (first ping answered
 12:26:35 = 781 s after the release). BR route table: c7d6 present until
 12:13:10, absent 12:15:10-12:26:30. Same sequence as at 10:46-10:59.
+
+### N7 final (dumps/run23, 4 h, 14 outages): the route removal is real, the 10-min hang needs a second step
+orphan.py: leaf unreachable while router answers 242/756 = 32.0 %; 3 runs
+>= 120 s: 10:50 (570 s), 12:15 (675 s), 13:06 (600 s).
+All outages of the leaf and what c918's UART shows (`rm` = `route-rm c7d6
+life=0` on c918; BR = seconds in which the BR route table lacks c7d6):
+
+| released | first ping after | rm in window | max metric d6 at c918 | BR without route |
+|---|---|---|---|---|
+| 09:40 | 29 s | 2 | 3762 | 60 s |
+| 09:57 | 13 s | 0 | 453 | 0 |
+| 10:14 | 11 s | 1 | 2907 | 0 |
+| 10:48 | 23 s | 2 | 3850 | 400 s (570 s run) |
+| 11:39 | 19 s | 0 | 1682 | 0 |
+| **12:13** | **781 s** | 2 | 3580 | 510 s |
+| 13:04 | 27 s | 2 | 4027 | 440 s (600 s run) |
+(router outages: no `rm`, max metric 192-616, always back within 25 s)
+
+- Every leaf outage with a metric above 2048 produced a `route-rm c7d6
+  life=0`; no outage below 2048 did (09:57: 453, 11:39: 1682: no rm). So the
+  removal is tied to the link-metric threshold, as read in the code.
+- **Not every removal gives a long hang**: 09:40 (2 rm) and 10:14 (1 rm) recovered
+  in 11-29 s of ping time; 10:48, 12:13 and 13:04 (2 rm each) did not. The
+  difference seen in the logs: in the three long ones the **second rm comes
+  ~25-28 s after the release, right after the leaf's first DAO (seq 241,
+  +15..17 s)**, and the next DAO of the leaf (seq 242) is only seen at
+  +650..+770 s. In the two short ones the second DAO (seq 242) follows
+  within +123 s (09:40) or the route was never absent at the BR (10:14: one rm at
+  -7 s, DAO at +10 s, route stayed). 09:40 also had 2 rm but the BR route was
+  absent only for 30+30 s.
+- What the leaf does is the same each time: first DAO at ~+15 s with seq 241,
+  second with seq 242 about 10-13 min later (unlike the 1 min in 09:40:
+  `seq=242` at +123 s). The code makes the leaf send one DAO at start
+  (`seq 241`) and then the periodic one after 900-1350 s (lifetime 30 x 60 s
+  halved + 0..25 %). 09:40 shows a DAO at +123 s, 10:14 at +254 s, long
+  runs at +657, +773, +698 s: the periodic DAO, plus occasionally an earlier
+  one when RPL schedules one for another reason (not identified).
+- So the picture is: (a) a leaf outage makes c918 mark the leaf link bad
+  (metric > 2048); (b) c918 deletes the route (life=0) and keeps deleting it
+  as long as the metric stays above the threshold, including right after the
+  leaf's new DAO re-installed it; (c) after the metric has dropped (about 4-6 min
+  after the release), nothing re-installs the route until the leaf's next
+  periodic DAO, 10-13 min after its boot. (a)+(b) are observed; (c) is read
+  from the DAO times, the reason for the early DAO in the short cases is open.
+- **Not shown / limits:** one run; only one leaf; the leaf is in reset (not
+  just quiet), which is stronger than a node that sleeps; the 2048 threshold is
+  specific to `RPL_MRHOF_CONF_SQUARED_ETX 1` (MAX_LINK_METRIC 2048).
+  The metric is the ETX of the c918 -> c7d6 *unicasts that go unanswered
+  while the leaf is in reset*; whether a leaf that merely sleeps well also
+  gets this is not measured (N1-N2: no logs).
