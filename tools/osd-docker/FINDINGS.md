@@ -570,3 +570,39 @@ N1 had `dio-doublings 4`, N2 and N8 not; N8 additionally has the debug output
 (UART printing on c918 and the BR every 10 s costs CPU time on the
 always-on router; not measured), so the absolute numbers of N7/N8 are not
 comparable to N1/N2.
+
+### N9 (dumps/run25): Q (doublings 4) + keep-leaf-routes, no debug output
+Same images as N1 (BR `Qh`, router `QR`, leaf `QLh`) plus `keep-leaf-routes.patch` on
+the BR and c918; leaf image identical to N1. 4 h, 14 outages (8 router, 6 leaf),
+11:13-15:13 on 2026-11-27. The BR recipe was checked byte-for-byte against N1's
+image (the `Qh` patch, not `Q`, carries the hide filter).
+- Observed: **no orphan run >= 120 s** (0 of 752 rounds' worth; longest not above
+  90 s); first ping after release: c918 median 18 s, max 29 s (n=8), c7d6
+  median 18 s, max 27 s (n=6). No outage needed more than 29 s, including
+  those that fell in long BR Trickle gaps (the router outage of N8 that took
+  655 s was a BR-gap case; with doublings 4 the BR sends a DIO at least every
+  ~66 s).
+- orphan.py: leaf unreachable while router answers **126/752 = 16.8 %**.
+  Answered probes: c918 92 %, c7d6 72 % (overall, incl. reset windows).
+- Where the failed leaf probes fail (sniffer, probes with router ok, outside
+  reset windows; "request" = ICMPv6 echo request addressed to c7d6):
+  | | answered | request never left the BR | reached c918, not forwarded | forwarded by c918, leaf silent |
+  |---|---|---|---|---|
+  | N1 | 96.3 % | 1.9 % | 1.1 % | 0.8 % |
+  | N9 | 83.5 % | 0.7 % | 0 % | **15.8 %** |
+  In N9 the loss is almost entirely at the last hop: c918 forwards the request
+  (strobing the sleeping leaf), the leaf does not answer. In N1 the little loss
+  there was is mostly at the BR.
+- **Not explained, and not attributable to one change:** N9 and N1 differ by
+  `keep-leaf-routes` only, but N1 lost 3.7 % and N9 16.8 %. N1 ran once
+  (night, 19:19-23:20), N9 once (day). The other runs without debug output
+  or with it lie between: N2 15.9 %, N5 25.0 %, N6 29.3 %, N7 32.0 %, N8 20.5 %.
+  Either `keep-leaf-routes` costs last-hop deliveries (a stale route to a
+  leaf in reset keeps c918 strobing for packets that cannot be answered, and
+  those probes land in the "leaf silent" class), or N1 was a lucky run. One
+  run each cannot separate the two. **A repeat of N1 is the missing control.**
+- What N9 does show: the long hangs of N2/N7 (>= 120 s, 3 of 14 outages each) did
+  not occur in N8 and N9 (0 of 14 each).
+- Summary table, orphan.py (leaf unreachable while router answers / runs >= 120 s):
+  N1 3.7 % / 1 (150 s), N2 15.9 % / 3, N5 25.0 % / 4, N6 29.3 % / 5,
+  N7 32.0 % / 3, N8 20.5 % / 0, N9 16.8 % / 0.
