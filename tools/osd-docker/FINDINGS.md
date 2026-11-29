@@ -606,3 +606,51 @@ image (the `Qh` patch, not `Q`, carries the hide filter).
 - Summary table, orphan.py (leaf unreachable while router answers / runs >= 120 s):
   N1 3.7 % / 1 (150 s), N2 15.9 % / 3, N5 25.0 % / 4, N6 29.3 % / 5,
   N7 32.0 % / 3, N8 20.5 % / 0, N9 16.8 % / 0.
+
+### N10 (dumps/run26): control, repeat of N1 with the same hex files (2026-11-29, 13:44-17:44)
+Border router `q-br` (md5 c3996472), router `qr-c918`, leaf `ql-c7d6`: the images of N1,
+byte for byte, same chaos protocol, no debug output.
+- orphan.py: leaf unreachable while router answers **147/756 = 19.4 %**; runs >= 120 s: **0**.
+  N1 (identical images) had 3.7 % and one 150 s run. First ping after release: c918 median
+  22 s / max 26 s (n=5), c7d6 median 21 s / max 48 s (n=9).
+- Where the failed probes fail (sniffer, as for N9): answered 80.6 %, forwarded by c918 but
+  leaf silent 15.1 %, never left the BR 4.1 %, reached c918 but not forwarded 0.1 %.
+  The N9 pattern (loss on the last hop) is the same as in N10 without the fix.
+- **So N1's 3.7 % was not reproducible**: the same images gave 3.7 % and 19.4 %
+  (night vs. afternoon, five days apart; N6 at night gave 29.3 %, so time of day does not
+  explain it). The spread between identical runs is at least 3.7-19.4 %. With
+  one run per variant, **N9 (16.8 %) cannot be told apart from N10 (19.4 %), and
+  keep-leaf-routes shows no measurable cost for the delivery rate.**
+  The earlier reading "keep-leaf-routes may cost last-hop deliveries" is not supported.
+- Strobe length of echo requests c918 -> c7d6 (one MAC sequence number = one
+  transmission, copies < 1 s apart; includes the reset windows, so only compare the runs
+  with each other): answered requests need median 13 / 14 / 12 copies (N1 / N9 / N10);
+  unanswered ones median 183 / 25 / 26 copies, unanswered n = 38 / 326 / 585 of 822 / 1225 /
+  1524 requests (4.6 % / 27 % / 38 %). N1 stands apart from both later runs in the same
+  way; the reason is not known.
+  (An earlier remark that c918 "strobes 40-500 times per request" came from counting by
+  echo sequence number, which is always 1 with `ping6 -c 1`; it is wrong and not used.)
+
+### Where this leaves the long hangs (orphan.py runs >= 120 s, 14 outages per run)
+| Run | Trickle | keep-leaf-routes | long runs | orphan time |
+|---|---|---|---|---|
+| N2 | standard | no | 3 | 15.9 % |
+| N7 | standard | no (debug) | 3 | 32.0 % |
+| N8 | standard | yes (debug) | 0 | 20.5 % |
+| N1 | doublings 4 | no | 1 (150 s) | 3.7 % |
+| N10 | doublings 4 | no | 0 | 19.4 % |
+| N9 | doublings 4 | yes | 0 | 16.8 % |
+- Observed: standard Trickle without the fix: 6 long runs in 28 outages; with the fix: 0 in 14
+  (N8). Doublings 4 without the fix: 1 long run in 28 outages (N1, N10); with the fix: 0 in 14
+  (N9). N8's remaining long outage (655 s, router) happened in a BR Trickle gap; doublings 4
+  removes those gaps (BR DIO at least every ~66 s).
+- **What is not shown:** whether keep-leaf-routes adds anything on top of doublings 4. The two
+  Q runs without the fix had 1 + 0 long runs, the one Q run with it 0; that is not a difference
+  these samples can resolve. The route removal itself was only logged in N7/N8 (standard
+  Trickle); N1/N10 have no route logs, so it is open whether it also happened there.
+  What the data supports: `dio-doublings 4` on the BR is the change with the clearest
+  effect on the long outages; keep-leaf-routes removes the specific mechanism seen in N7 and
+  costs no measurable delivery, at the price of a stale route (<= 1800 s) to a leaf that is
+  really gone.
+- The steady loss of ~15-20 % of the pings to the sleeping leaf (last hop) is unexplained
+  and unaffected by every variant after N2; it is the largest remaining effect.
