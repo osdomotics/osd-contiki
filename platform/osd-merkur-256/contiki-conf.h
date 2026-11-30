@@ -197,9 +197,12 @@ typedef unsigned short uip_stats_t;
 #define RPL_CONF_DAG_MC RPL_DAG_MC_ETX
 #define LINK_STATS_CONF_INIT_ETX(stats) guess_etx_from_rssi(stats)
 
-// mpr: maybe then startup is faster - needs try !!!
-//#define  RPL_CONF_DIS_START_DELAY 1
-//#define  RPL_CONF_DIS_INTERVAL 20
+/* A node without a joined DAG sends a DIS after RPL_DIS_START_DELAY and then every
+ * RPL_DIS_INTERVAL seconds.  Default is 5 s / 60 s; 1 s / 10 s halves the time to the
+ * first answer after a reset (median 36-42 s -> 18-22 s, tools/osd-docker/FINDINGS.md,
+ * N9/N10 vs final run). */
+#define  RPL_CONF_DIS_START_DELAY 1
+#define  RPL_CONF_DIS_INTERVAL 10
 
 #endif
 
