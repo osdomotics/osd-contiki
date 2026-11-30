@@ -372,7 +372,10 @@ PROCESS_THREAD(auto_repair, ev, data)
   static struct etimer et;
   PROCESS_BEGIN();
   while(1) {
-    etimer_set(&et, CLOCK_SECOND * 3600);
+    /* CLOCK_SECOND * 3600 is computed in int (16 bit on AVR) and overflows:
+     * 128 * 3600 = 460800 wraps to 2048 ticks = 16 s, i.e. a global repair
+     * every 16 s.  Compute it in clock_time_t (32 bit). */
+    etimer_set(&et, (clock_time_t)CLOCK_SECOND * 3600UL);
     PRINTF("Initiating global repair\n");
     rpl_repair_root(RPL_DEFAULT_INSTANCE);
     PROCESS_WAIT_EVENT_UNTIL(etimer_expired(&et));

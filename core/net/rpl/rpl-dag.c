@@ -1372,7 +1372,14 @@ rpl_process_parent_event(rpl_instance_t *instance, rpl_parent_t *p)
 
   return_value = 1;
 
+  /* A neighbour that advertises INFINITE_RANK (a leaf-only node) is never a
+   * parent candidate, so its link metric says nothing about the routes that
+   * point to it.  Those routes are removed by their lifetime or by a No-Path
+   * DAO.  Dropping them here deleted the downward route to a leaf whenever
+   * the ETX of the link to it rose (leaf in reset or asleep); the route came
+   * back only with the leaf's next periodic DAO, 10+ minutes later. */
   if(RPL_IS_STORING(instance)
+      && p->rank != INFINITE_RANK
       && uip_ds6_route_is_nexthop(rpl_get_parent_ipaddr(p))
       && !rpl_parent_is_reachable(p) && instance->mop > RPL_MOP_NON_STORING) {
     PRINTF("RPL: Unacceptable link %u, removing routes via: ", rpl_get_parent_link_metric(p));

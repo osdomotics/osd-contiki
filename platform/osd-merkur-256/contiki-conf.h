@@ -185,6 +185,12 @@ typedef unsigned short uip_stats_t;
 //#define RPL_CONF_WITH_DAO_ACK 1
 //#define RPL_CONF_RPL_REPAIR_ON_DAO_NACK 1
 #define RPL_CONF_LEAF_ONLY 0
+/* Cap the Trickle interval of the DIO timer at 2^(12+4) ms = 65 s instead of
+ * 2^(12+8) ms = 17.5 min.  With the default a router that reboots while the
+ * border router is in a long Trickle gap stays detached for up to 17 minutes
+ * (tools/osd-docker/FINDINGS.md, N8 and N9).  Costs about one DIO per minute
+ * from every router and the border router. */
+#define RPL_CONF_DIO_INTERVAL_DOUBLINGS 4
 //#define RPL_CONF_DIO_REFRESH_DAO_ROUTES 1
 #define RPL_CONF_WITH_PROBING 1
 #define RPL_MRHOF_CONF_SQUARED_ETX 1
