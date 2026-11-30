@@ -54,7 +54,9 @@ channel 14, 2.4 GHz. Raw data: `/home/pr/work/osd/dumps/` (not in git, 125+ MB).
    Sniffer: 114 DODAG version bumps in 30 min, interval 16.00 s (p10 14.8,
    p90 17.2). Every bump resets Trickle and invalidates routes. Fix:
    `variants/no-repair.patch` (or compute the delay in `clock_time_t`).
-2. **`rf230_last_rssi` is 0..84 (ED level), not dBm.** `guess_etx_from_rssi()`
+2. **[RETRACTED 2026-11-30, see the final-run section: not true for the code of
+   this tree; the radio part of rssi-fix is a no-op on osd-merkur-256.]**
+   **`rf230_last_rssi` is 0..84 (ED level), not dBm.** `guess_etx_from_rssi()`
    clamps at -60 -> every link had ETX 1 -> parent choice random (c7d6 sat
    behind duty cycled c918 instead of directly at the BR).
    Fix = radio part of commit `c96feda1b` (branch fix_rssi_and_MIN_RX_POWER,
@@ -654,3 +656,41 @@ byte for byte, same chaos protocol, no debug output.
   really gone.
 - The steady loss of ~15-20 % of the pings to the sleeping leaf (last hop) is unexplained
   and unaffected by every variant after N2; it is the largest remaining effect.
+
+## 10. Final run on the committed sources (dumps/run27, 2026-11-30 12:10-16:10)
+Sources: commit `a9f357aab` (dio-doublings 4, keep routes to leaf-only neighbours,
+auto_repair overflow fixed) without any patch; only the roles come from
+`node-router.patch` (c918 radio always on) and `node-leaf.patch` + `hide-src.patch`
+(c7d6 leaf, hides source 05; BR built with `HIDE_SRC_LO=0xd6`). **No** `dis10`, no
+`rssi-fix`, **auto_repair active** (first run with the hourly global repair). 14 outages.
+- Observed: orphan.py: leaf unreachable while router answers **80/755 = 10.6 %**; runs >= 60 s: **0**.
+  First ping after release: c918 median 42 s / max 56 s (n=5), c7d6 median 36 s / max 47 s (n=9).
+  Answered: c918 94 %, c7d6 76 %. Two-hop chain verified (0 direct frames c905 <-> c7d6).
+- Hourly repair: the BR's DODAG version went 240 -> 241 (13:11:04) -> 242 (14:11:01) ->
+  243 (15:11:00) -> 244 (16:10:57), i.e. exactly once an hour (the 16 s repeat of the
+  old bug is gone). The probes around the four bumps show no outage; individual lost
+  pings occur at the usual rate (c7d6 3 of ~14 around 14:11). The values 13, 227 seen
+  next to a version on the air (13:55:36, 15:39:32) are the leaf/router echoing old
+  frames and are not new BR versions.
+- Slower recovery than N9/N10: median first ping 36-42 s here vs 18-22 s in N9/N10. The
+  cause is visible on the air: the first DIS after a release comes after median 28 s (c918) and
+  30 s (c7d6) here vs 9-10 s in N9/N10, the first DAO after 32-36 s vs 12-16 s. The only
+  relevant difference to N9/N10 is `dis10` (RPL_CONF_DIS_START_DELAY 1, RPL_CONF_DIS_INTERVAL 10),
+  which is in N9/N10 and not in the final sources. **Observed: dis10 halves the time to the
+  first answer after a reset; not adopted yet (not requested), the decision is the user's.**
+- Summary of orphan time (leaf unreachable while router answers): final 10.6 %; N9 16.8 %, N10
+  19.4 %, N1 3.7 %. Not distinguishable with one run each; no long outage in the final run.
+
+### Correction of the earlier RSSI finding (bug 2 in section 2)
+The radio part of `rssi-fix.patch` changes nothing that matters for osd-merkur-256:
+- In the tree `halbb.c:644` already subtracts 90 (`rf230_last_rssi = ED - 90`) and
+  `rf230_last_rssi` is `int8_t`; `link-stats` therefore gets dBm.
+- `RF230_MIN_RX_POWER` is defined only inside a comment of `contiki-conf.h`
+  (lines 114-125), so the hunks that use it are dead code.
+- Bench test (c918 alone, 70 s each, link-stats table printed over the UART): without the
+  patch `05: rssi=-50 etx=128, d6: rssi=-42 etx=128`; with it `05: -51, d6: -42`, ETX equal.
+- So the earlier statement "every ETX = 1 because RSSI is 0..84, random parent choice" was
+  wrong for this tree; the sentence in section 2 came from the old branch
+  `fix_rssi_and_MIN_RX_POWER` and from my reading of `rf230bb.c` without checking `halbb.c`.
+  The 30-min results "A" (100 %/100 %) therefore came from removing the 16 s repair,
+  not from the RSSI patch. `rssi-fix` is not in the sources.
