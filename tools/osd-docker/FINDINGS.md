@@ -694,3 +694,60 @@ The radio part of `rssi-fix.patch` changes nothing that matters for osd-merkur-2
   `fix_rssi_and_MIN_RX_POWER` and from my reading of `rf230bb.c` without checking `halbb.c`.
   The 30-min results "A" (100 %/100 %) therefore came from removing the 16 s repair,
   not from the RSSI patch. `rssi-fix` is not in the sources.
+
+## 11. Second final run with dis10 (dumps/run28, 2026-11-30 23:24 - 2026-12-01 03:24)
+Sources: commit `ff5a51071` (= `a9f357aab` + `RPL_CONF_DIS_START_DELAY 1`, `RPL_CONF_DIS_INTERVAL 10`),
+roles from `node-router` / `node-leaf` / `hide-src`, images built from the tree (no PATCH for the
+RPL code). Hourly repair active: BR DODAG version 240 -> 241 -> 242 -> 243 -> 244 at 00:25, 01:25,
+02:25, 03:25. 14 outages (9 router, 5 leaf).
+- Observed, recovery: first answered ping after release c918 median 20 s / max 26 s (n=9), c7d6
+  median 24 s / max 44 s (n=5); first run without dis10: 42 / 56 s and 36 / 47 s. The released
+  router's first DIS comes after 8-9 s (28 s without dis10), its first DAO after 12-17 s. The
+  leaf sends a DIS only if it has not heard a DIO first (in the first three leaf outages it sent
+  none and registered with a DAO after 8-11 s; later ones DIS at ~10 s, DAO at 16-21 s).
+  **So dis10 halves the time to the first answer, as in N9/N10.**
+- orphan.py: 143/750 = **19.1 %**, one run >= 120 s (03:07:00, 270 s), one of 60 s. See below:
+  that run is not a routing hang.
+
+### Correction: most "failed probes" to the leaf are late replies, not lost ones
+chaos.py waits 2 s per probe (`ping6 -c 1 -W 2`). Matching each failed probe to the leaf's echo
+replies on the air (first reply within 30 s after the probe; the matching can attach a late
+reply of the previous probe to the next one, so the 5-30 s class is uncertain):
+| run | answered <= 2 s | reply 2-5 s late | reply 5-30 s late | no reply within 30 s |
+|---|---|---|---|---|
+| N1 | 96.3 % | 0.7 % | 1.5 % | 1.6 % |
+| N10 | 80.6 % | 16.6 % | 2.1 % | 0.7 % |
+| final (dis10 off) | 89.4 % | 9.9 % | 0.7 % | 0 % |
+| final2 (dis10 on) | 80.9 % | 15.3 % | 3.7 % | 0 % |
+- Observed: in N10, final and final2 almost all "unreachable" rounds had a reply on the air a few
+  seconds later; truly unanswered probes are 0-0.7 %. N1 is the exception: its failures are real
+  (no reply in 1.6 %) and there are few late replies (0.7 %).
+- The echo-request latency c918 -> leaf -> reply (all requests outside the reset windows) is
+  median 0.2 s in all runs but the tail differs: p90 2.6 s (final), 4.2 s (final2), 3.0 s (N10);
+  replies later than 5 s: 3.3 % (final), 8.3 % (final2), 3.7 % (N10).
+- The 270 s "run" at 03:07 in final2: the BR, c918 and the leaf were all registered (DAO of the leaf
+  at 03:07:13 reaches the BR), c918 forwarded every request and c7d6 answered each one after
+  4-10 s (03:07:07, :21, :37, :58, 03:08:10, :23, :39, ...). **It is a stretch of slow replies,
+  not a missing route.** The leaf sent many DAOs in that period (about every 1-2 minutes
+  from 03:03 to 03:11); why is not explained.
+- Consequence for all earlier statements: orphan.py and the "answered" percentages for the leaf
+  count a reply later than 2 s as lost. This does **not** change the long hangs of N2/N7 that were
+  confirmed with the route tables (N7: BR without route, `no route` at the BR, DAO and No-Path
+  frames), but the steady "15-20 % loss on the last hop" and the N1-vs-N10 difference are mostly a
+  latency effect (more replies in the 2-5 s class), not packet loss. Why the same images were
+  fast in N1 (night, 24 Nov) and slow in N10/final2 is **not explained**; radio environment
+  (the 2.4 GHz band on the desk was not measured during the runs) is a candidate, nothing more.
+- For the application (CoAP with a few seconds of timeout, sleeping sensor nodes) a 2-5 s tail is
+  probably acceptable; a CoAP client with the default ACK timeout of 2-3 s and 4 retransmissions
+  still gets an answer. Not tested with real CoAP requests in these runs.
+
+### Summary of the final state
+| item | state |
+|---|---|
+| `auto_repair` overflow | fixed, hourly repair verified on the air (versions +1 per hour) |
+| `RPL_CONF_DIO_INTERVAL_DOUBLINGS 4` | adopted |
+| leaf routes kept at routers | adopted (`rpl-dag.c`) |
+| `dis10` | adopted |
+| `rssi-fix` radio patch | not adopted (no-op on osd-merkur-256, see section 10) |
+| `rpl-fixes` (min_rank, DIS at INFINITE, re-select) | not adopted (no effect, N5) |
+| ping prober timeout | 2 s; late replies count as lost (see above) |
