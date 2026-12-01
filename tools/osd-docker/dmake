@@ -1,0 +1,29 @@
+#!/bin/bash
+# Run "make" of the current directory inside the build container (Debian
+# stretch, gcc-avr 4.9.2 -- same toolchain as the bootloader).  Use it from
+# an example directory exactly like make; TARGET defaults to osd-merkur-256.
+#
+#   cd examples/osd/arduino-bme280
+#   ../../../tools/osd-docker/dmake clean
+#   ../../../tools/osd-docker/dmake arduino-example.osd-merkur-256.0-combined.hex \
+#        DEFINES=IEEE802154_CONF_PANID=0xbeef,CHANNEL_802_15_4=26
+#
+# Build products land in the example directory (as with a native make), so
+# run "dmake clean" when you change DEFINES or switch between host and
+# container builds.  Requires the image: tools/osd-docker/oc.sh image
+# Environment: TARGET (default osd-merkur-256), BL_DATE (fake build date).
+
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")/../.." && pwd -P)"
+HERE="$(pwd -P)"
+case "$HERE" in
+    "$REPO")   rel=. ;;
+    "$REPO"/*) rel="${HERE#"$REPO"/}" ;;
+    *) echo "dmake: run it inside $REPO" >&2; exit 1 ;;
+esac
+
+exec docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -v "$REPO:/repo" -w "/repo/$rel" osd-contiki-build \
+    faketime "${BL_DATE:-2020-07-14 12:00:00}" \
+    make TARGET="${TARGET:-osd-merkur-256}" "$@"
