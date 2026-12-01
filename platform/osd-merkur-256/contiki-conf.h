@@ -351,4 +351,15 @@ typedef unsigned short uip_stats_t;
 #include PROJECT_CONF_H
 #endif
 
+/* Always-on router (build with -DROUTER_ALWAYS_ON, e.g. DEFINES=ROUTER_ALWAYS_ON=1):
+ * the radio is never duty cycled (contiki-main.c calls NETSTACK_MAC.off(1) when
+ * PARAMS_MACCONF is 1) and the node routes even if the project asked for a leaf.
+ * This has to come after the project config, which may force RPL_CONF_LEAF_ONLY 1. */
+#ifdef ROUTER_ALWAYS_ON
+#undef PARAMS_MACCONF
+#define PARAMS_MACCONF 1
+#undef RPL_CONF_LEAF_ONLY
+#define RPL_CONF_LEAF_ONLY 0
+#endif
+
 #endif /* CONTIKI_CONF_H_ */

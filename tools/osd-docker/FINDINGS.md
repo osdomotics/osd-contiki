@@ -751,3 +751,26 @@ reply of the previous probe to the next one, so the 5-30 s class is uncertain):
 | `rssi-fix` radio patch | not adopted (no-op on osd-merkur-256, see section 10) |
 | `rpl-fixes` (min_rank, DIS at INFINITE, re-select) | not adopted (no effect, N5) |
 | ping prober timeout | 2 s; late replies count as lost (see above) |
+
+## 12. Build switch ROUTER_ALWAYS_ON (2026-12-01)
+- `-DROUTER_ALWAYS_ON` (e.g. `DEFINES=ROUTER_ALWAYS_ON=1`), in `platform/osd-merkur-256/contiki-conf.h`
+  after the project config: sets `PARAMS_MACCONF 1` (`contiki-main.c` then calls `NETSTACK_MAC.off(1)`,
+  banner "Switch Reciver always on") and forces `RPL_CONF_LEAF_ONLY 0`, which 8 `arduino-*` examples
+  set to 1 in their `project-conf.h` (bme280, dallastemp, delta-peak-charger, fensteralarm,
+  htu21-epaper15, led, soil-moisture, sygonix-valve). `PARAMS_MACCONF` in `params.h` is now overridable.
+  No change to any example; without the define nothing changes.
+- Builds checked (container, `dmake`): `arduino-merkurboard` with/without the switch,
+  `arduino-bme280` with/without (the router build is 1012 bytes larger = routing code is in).
+- Measured on the desk, BR `c905` (rpl-border-router from the tree), router `c918` (arduino-merkurboard),
+  sniffer `c7d6` (sensniff), PAN 0x5E57 / ch 14, 170 pings BR -> router, 1/s (`dumps/sw/`):
+| router | copies per unicast frame BR -> router (median / p90 / max) | pings answered | RTT median |
+|---|---|---|---|
+| duty cycled (no switch), run 1 | 19 / 44 / 72 | 101/170 | 25 s |
+| duty cycled (no switch), run 2 | 19 / 45 / 86 | 110/170 | 21 s |
+| `ROUTER_ALWAYS_ON` | **1** / 1 / 3 | **165/170** | **68 ms** |
+- Observed: with the switch the router receives every unicast in a single copy (no strobing).
+  Not explained: the 20-25 s RTT of the duty-cycled arduino-merkurboard router (earlier
+  er-example-server routers answered in ~0.1-3 s); candidate: the sketch loop blocking the main loop,
+  not checked. Banner of the switched build: `Routes [4 max]` (ca2b, built 2020: 10), not investigated.
+- Not tested: battery/current of an always-on router, more than one leaf, the switch in the
+  `rpl-border-router` (it is always on anyway).

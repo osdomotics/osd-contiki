@@ -87,7 +87,9 @@ extern uint8_t eemem_domain_name[30];
 #define PARAMS_TXPOWER 0
 #endif
 #ifdef NETSTACK_CONF_RDC
-#define PARAMS_MACCONF 0
+#ifndef PARAMS_MACCONF
+#define PARAMS_MACCONF 0       /* 1: radio always on, see ROUTER_ALWAYS_ON in contiki-conf.h */
+#endif
 #endif
 #ifdef EUI64_ADDRESS
 #define PARAMS_EUI64ADDR EUI64_ADDRESS
