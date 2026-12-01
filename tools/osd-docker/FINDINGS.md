@@ -769,8 +769,44 @@ reply of the previous probe to the next one, so the 5-30 s class is uncertain):
 | duty cycled (no switch), run 2 | 19 / 45 / 86 | 110/170 | 21 s |
 | `ROUTER_ALWAYS_ON` | **1** / 1 / 3 | **165/170** | **68 ms** |
 - Observed: with the switch the router receives every unicast in a single copy (no strobing).
-  Not explained: the 20-25 s RTT of the duty-cycled arduino-merkurboard router (earlier
-  er-example-server routers answered in ~0.1-3 s); candidate: the sketch loop blocking the main loop,
-  not checked. Banner of the switched build: `Routes [4 max]` (ca2b, built 2020: 10), not investigated.
+  The RTTs of the duty-cycled rows are queueing delay of a 1 ping/s flood, not the latency of one
+  request: see section 13 (an earlier remark here blamed the sketch loop; that was wrong).
+  The `Routes [4 max]` of the banner is explained in section 13.
 - Not tested: battery/current of an always-on router, more than one leaf, the switch in the
   `rpl-border-router` (it is always on anyway).
+
+## 13. Follow-up: `Routes [4 max]` and the 20 s RTT (2026-12-01)
+### Routes [4 max]
+- Observed: `platform/osd-merkur-256/contiki-conf.h` (ContikiMAC branch, `#elif 1`) sets
+  `UIP_CONF_MAX_ROUTES 4` and `NBR_TABLE_CONF_MAX_NEIGHBORS 20`. The examples override it in
+  their `project-conf.h`: 26 of 42 `arduino-*` examples set routes 10 / neighbors 10, the border router
+  40 / 40; 16 examples keep 4 / 20: arduino-climate, -coaps, -delta-peak-charger, -epaper15,
+  -fensteralarm, -htu21-epaper15, -i2c-scanner, -lightactor, -merkurboard, -relaybox, -rfid-rc522,
+  -senml-actuator1, -servo, -settingsmanager, -soil-moisture, -sygonix-valve. (ca2b, built in 2020,
+  printed 10/10: a bme280-like project-conf.)
+- Read from the code, not measured: `UIP_DS6_ROUTE_REMOVE_LEAST_RECENTLY_USED` is not defined anywhere,
+  so with a full table `uip_ds6_route_add` returns NULL, `dao_input` logs "Could not add a route
+  after receiving a DAO" (`rpl_stats.mem_overflows`), and sends a NACK only if the DAO asked for an
+  ACK (the config has `RPL_CONF_WITH_DAO_ACK` off): the node behind it silently stays without a
+  downward route. The route table counts every descendant, not only direct children.
+- RAM per route: 30 byte route entry + 4 byte neighbor-route entry, about 34 byte; 16 more routes cost
+  about 550 byte (the merkurboard router image had > 18 KB stack/heap reserve).
+- Decision for the user: a router that carries several sensors (lightactor, relaybox, servo, ...)
+  needs more than 4; the platform default could be raised, the examples that set 10 keep 10.
+### 20 s RTT of the duty-cycled router
+- Not the MCU sleep: `arduino-merkurboard/project-conf.h` sets `RDC_CONF_MCU_SLEEP 0`, so
+  `mcu_sleep_set(128)` in the sketch has no effect on ContikiMAC. Builds with `mcu_sleep_set(16)` /
+  `(0)` changed the RTT from 25 s to 12 s / 15 s only (1 ping/s, 170 pings, one run each).
+- Observed, on the air (`dumps/sw/`): the delay is in the border router before the first copy of a
+  request is sent (first copy lags the nominal 1 s ping spacing by median 14-20 s); request ->
+  reply on the air is 1.0-1.5 s. A unicast to a sleeping neighbour occupies the BR for more than
+  the ping interval (strobe, retry bursts), so 1 ping/s is a saturation test.
+- Same flood against `er-example-server` (merkurboard, duty cycled): RTT median 4 s, 17 % lost; against
+  arduino-merkurboard: median 25 s, 35-40 % lost. The sketch variant is slower under flood
+  (median 2 strobe bursts per request vs 1); the cause of that difference is not isolated.
+- Without saturation (60 pings, 5 s apart) both answer 60/60: er-example-server median 262 ms /
+  p90 1.8 s / max 3.4 s, arduino-merkurboard median 190 ms / p90 1.3 s / max 2.2 s.
+  ROUTER_ALWAYS_ON at 1 ping/s: 165/170, median 68 ms.
+- One anomalous run (er-example-server, 5 s spacing, started right after another run without
+  reflash): 0/60 answered, 4186 copies of echo replies from the BR to c918 on the air, looks like a
+  reply loop BR <-> router; not reproduced in the repeat, not explained.
