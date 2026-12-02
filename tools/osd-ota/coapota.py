@@ -5,7 +5,8 @@ Replacement for examples/osd/ota-update/ota_uploader.py: pure Python 3 with
 aiocoap, no coap-client and no intelhex needed.  The node side is
 apps/ota-update (resources below /ota/).
 
-    python3 coapota.py ADDR query
+    python3 coapota.py ADDR query               # partitions, boot flags, ota/status if present
+    python3 coapota.py ADDR status              # ota/status: app, git, dirty, part, pan, ch, role, rdc
     python3 coapota.py ADDR set-ok              # mark the ACTIVE partition ok + default + next
     python3 coapota.py ADDR upload FILE.hex     # image built for the OTHER partition
     python3 coapota.py ADDR reboot
