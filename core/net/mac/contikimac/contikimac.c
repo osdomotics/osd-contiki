@@ -1051,6 +1051,12 @@ turn_on(void)
 static int
 turn_off(int keep_radio_on)
 {
+#if defined(NODE_ROLE) && NODE_ROLE != 2
+  /* The role is fixed at build time: a sketch must not keep the radio on. */
+  if(keep_radio_on) {
+    return 1;
+  }
+#endif
   contikimac_is_on = 0;
   contikimac_keep_radio_on = keep_radio_on;
   if(keep_radio_on) {
@@ -1060,6 +1066,12 @@ turn_off(int keep_radio_on)
     radio_is_on = 0;
     return NETSTACK_RADIO.off();
   }
+}
+/*---------------------------------------------------------------------------*/
+int
+contikimac_radio_always_on(void)
+{
+  return !contikimac_is_on && contikimac_keep_radio_on;
 }
 /*---------------------------------------------------------------------------*/
 static unsigned short

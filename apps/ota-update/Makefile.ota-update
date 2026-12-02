@@ -1,1 +1,20 @@
-ota-update_src = res_bootloader.c res_reboot.c res_upload_image.c
+ota-update_src = res_bootloader.c res_reboot.c res_upload_image.c res_status.c
+
+# Software identity for the ota/status resource (res_status.c): example
+# directory, git commit of the source tree and a dirty flag.  ota_version.c
+# is written into the example directory on every make but only touched when
+# the content changes, so the image is rebuilt exactly when the identity
+# changes.  Override OTA_APP / OTA_GIT / OTA_DIRTY on the make command line
+# for builds without a .git directory.  If git fails, the build counts as dirty.
+OTA_APP ?= $(notdir $(CURDIR))
+OTA_GIT ?= $(shell git -C $(CONTIKI) rev-parse --short=10 HEAD 2>/dev/null || echo unknown)
+OTA_DIRTY ?= $(if $(filter unknown,$(OTA_GIT)),1,$(if $(shell sh -c 'out=$$(git -C $(CONTIKI) status --porcelain --untracked-files=no 2>/dev/null) || out=ERR; printf %s "$$out" | head -c1'),1,0))
+
+PROJECT_SOURCEFILES += ota_version.c
+
+ota_version.c: FORCE
+	@printf 'const char ota_app[] = "%s";\nconst char ota_git[] = "%s";\nconst char ota_dirty = %s;\n' \
+	  '$(OTA_APP)' '$(OTA_GIT)' '$(OTA_DIRTY)' > ota_version.c.new
+	@if cmp -s ota_version.c ota_version.c.new; then rm ota_version.c.new; else mv ota_version.c.new ota_version.c; fi
+
+FORCE:

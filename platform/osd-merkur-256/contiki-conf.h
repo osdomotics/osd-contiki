@@ -353,15 +353,27 @@ typedef unsigned short uip_stats_t;
 #include PROJECT_CONF_H
 #endif
 
-/* Always-on router (build with -DROUTER_ALWAYS_ON, e.g. DEFINES=ROUTER_ALWAYS_ON=1):
- * the radio is never duty cycled (contiki-main.c calls NETSTACK_MAC.off(1) when
- * PARAMS_MACCONF is 1) and the node routes even if the project asked for a leaf.
- * This has to come after the project config, which may force RPL_CONF_LEAF_ONLY 1. */
-#ifdef ROUTER_ALWAYS_ON
+/* Node role, chosen per build (DEFINES=NODE_ROLE=n, usually by the OTA tool):
+ *   0  leaf                 RPL leaf only, radio duty cycled
+ *   1  router               routes, radio duty cycled
+ *   2  always-on router     routes, radio never duty cycled
+ * Without NODE_ROLE the example decides (its project-conf.h and sketch).
+ * With NODE_ROLE a sketch cannot keep the radio on by NETSTACK_MAC.off(1) unless the role is 2
+ * (see turn_off() in contikimac.c).  This has to come after the project config, which may
+ * force RPL_CONF_LEAF_ONLY.  Role 2 makes contiki-main.c call NETSTACK_MAC.off(1) (PARAMS_MACCONF). */
+#ifdef NODE_ROLE
+#undef RPL_CONF_LEAF_ONLY
+#if NODE_ROLE == 0
+#define RPL_CONF_LEAF_ONLY 1
+#elif NODE_ROLE == 1 || NODE_ROLE == 2
+#define RPL_CONF_LEAF_ONLY 0
+#else
+#error NODE_ROLE must be 0 (leaf), 1 (router) or 2 (always-on router)
+#endif
+#if NODE_ROLE == 2
 #undef PARAMS_MACCONF
 #define PARAMS_MACCONF 1
-#undef RPL_CONF_LEAF_ONLY
-#define RPL_CONF_LEAF_ONLY 0
+#endif
 #endif
 
 #endif /* CONTIKI_CONF_H_ */

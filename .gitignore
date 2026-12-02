@@ -129,3 +129,5 @@ LOG_OPENOCD
 # nRF52 build artifacts
 *.jlink
 *.nrf52dk
+ota_version.c
+ota_version.c.new

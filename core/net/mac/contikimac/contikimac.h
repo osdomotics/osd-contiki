@@ -46,4 +46,7 @@
 
 extern const struct rdc_driver contikimac_driver;
 
+/** \brief 1 if the radio is kept on permanently (NETSTACK_MAC.off(1)), 0 if it is duty cycled */
+int contikimac_radio_always_on(void);
+
 #endif /* CONTIKIMAC_H */

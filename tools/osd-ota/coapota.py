@@ -77,13 +77,13 @@ class Node:
     def uri(self, path):
         return "coap://[%s]%s" % (self.addr, path)
 
-    async def request(self, code, path, payload=b"", cf=None, block1=None):
+    async def request(self, code, path, payload=b"", cf=None, block1=None, blockwise=False):
         msg = Message(code=code, uri=self.uri(path), payload=payload)
         if cf is not None:
             msg.opt.content_format = cf
         if block1 is not None:
             msg.opt.block1 = block1
-        req = self.ctx.request(msg, handle_blockwise=False)
+        req = self.ctx.request(msg, handle_blockwise=blockwise)
         try:
             resp = await asyncio.wait_for(req.response, self.timeout)
         except asyncio.TimeoutError:
@@ -98,6 +98,15 @@ class Node:
     async def get(self, path):
         r = await self.request(Code.GET, path)
         return r.payload.decode("utf8", "replace").strip()
+
+    async def status(self):
+        """ota/status as a dict (app, git, dirty, part, pan, ch, role, rdc); OtaError if the firmware has none."""
+        r = await self.request(Code.GET, "/ota/status", blockwise=True)
+        txt = r.payload.decode("utf8", "replace").strip()
+        st = dict(kv.split("=", 1) for kv in txt.split() if "=" in kv)
+        if "app" not in st:
+            raise OtaError("/ota/status: unexpected reply %r" % txt)
+        return st
 
     async def get_int(self, path):
         t = await self.get(path)
@@ -195,6 +204,13 @@ async def amain(args):
         print("boot_next    = %d" % i["next"])
         print("part ok      = %s" % i["ok"])
         print("part_size    = %d   part_start = %s" % (i["size"], ["0x%x" % s for s in i["start"]]))
+        try:
+            print("status       = %s" % " ".join("%s=%s" % kv for kv in (await node.status()).items()))
+        except OtaError as e:
+            print("status       = (none: %s)" % e)
+    elif args.cmd == "status":
+        for k, v in (await node.status()).items():
+            print("%-6s %s" % (k, v))
     elif args.cmd == "set-ok":
         print("partition %d marked ok, default and next" % await node.set_ok())
     elif args.cmd == "upload":
@@ -217,7 +233,7 @@ async def amain(args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("addr")
-    ap.add_argument("cmd", choices=["query", "set-ok", "upload", "reboot", "wait"])
+    ap.add_argument("cmd", choices=["query", "status", "set-ok", "upload", "reboot", "wait"])
     ap.add_argument("file", nargs="?", help="hex file for upload")
     ap.add_argument("--partition", type=int, help="wait: expected active partition")
     ap.add_argument("--timeout", type=int, default=300)
