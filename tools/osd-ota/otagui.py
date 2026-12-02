@@ -57,6 +57,7 @@ class App:
         self.show_errors = show_errors
         self.q = queue.Queue()
         self.data = {}              # address -> {"status", "info", "error", "state"}
+        self.routed = None          # addresses in the border router's route table (None: not read yet)
         self.busy = False
         self.ctx = None
         self.ui = FlowUi(self)
@@ -78,7 +79,9 @@ class App:
         self.btn_refresh.pack(side="left")
         self.btn_add = ttk.Button(bar, text="Add node...", command=self.add_node)
         self.btn_add.pack(side="left", padx=4)
-        ttk.Button(bar, text="Settings...", command=self.settings).pack(side="left")
+        self.btn_forget = ttk.Button(bar, text="Forget node", command=self.forget_selected)
+        self.btn_forget.pack(side="left")
+        ttk.Button(bar, text="Settings...", command=self.settings).pack(side="left", padx=4)
         self.net_label = ttk.Label(bar)
         self.net_label.pack(side="right")
 
@@ -90,6 +93,7 @@ class App:
         self.tree.tag_configure("bad", foreground="#b00000")
         self.tree.tag_configure("new", foreground="#a05000")
         self.tree.tag_configure("old", foreground="#707070")
+        self.tree.tag_configure("gone", foreground="#9a9a9a")
         self.tree.bind("<<TreeviewSelect>>", self.on_select)
 
         det = ttk.LabelFrame(r, text="Selected node", padding=6)
@@ -116,7 +120,8 @@ class App:
         self.btn_reboot.grid(row=1, column=2, sticky="w", pady=(6, 0), padx=(12, 0))
         self.btn_setok = ttk.Button(det, text="Set OK (keep this software)", command=self.setok_selected)
         self.btn_setok.grid(row=1, column=3, sticky="w", pady=(6, 0), padx=4)
-        self.actions = [self.btn_refresh, self.btn_add, self.btn_update, self.btn_reboot, self.btn_setok]
+        self.actions = [self.btn_refresh, self.btn_add, self.btn_forget, self.btn_update, self.btn_reboot,
+                        self.btn_setok]
 
         pf = ttk.Frame(r)
         pf.pack(fill="x", padx=4)
@@ -216,8 +221,13 @@ class App:
         return (otacfg.short_name(addr), s.get("app", ""), s.get("git", ""), s.get("dirty", ""), part, ok,
                 s.get("pan", ""), s.get("ch", ""), s.get("role", ""), s.get("rdc", ""), state)
 
+    def gone(self, addr):
+        return self.routed is not None and addr not in self.routed
+
     def tags(self, addr):
         d = self.data[addr]
+        if self.gone(addr):
+            return ("gone",)
         info = d.get("info")
         if d.get("error") or (d.get("state") or "").startswith("failed"):
             return ("bad",)
@@ -234,7 +244,8 @@ class App:
         self.data.setdefault(addr, {})["state"] = text
         self.refresh_row(addr)
 
-    def set_nodes(self, addrs):
+    def set_nodes(self, addrs, routed):
+        self.routed = set(routed)
         for a in list(self.tree.get_children()):
             if a not in addrs:
                 self.tree.delete(a)
@@ -258,15 +269,21 @@ class App:
                 routes = await self.loop.run_in_executor(None, otacfg.fetch_routes, cfg["br_address"])
             except OSError as e:
                 raise OtaError("border router [%s]: %s" % (cfg["br_address"], e))
-            addrs = [r["addr"] for r in routes]
+            routed = [r["addr"] for r in routes]
+            addrs = list(routed)
             for a in cfg["nodes"]:
                 if a not in addrs:
                     addrs.append(a)
-            self.post(self.set_nodes, addrs)
-            self.ui.log("%d nodes: %s" % (len(addrs), " ".join(otacfg.short_name(a) for a in addrs)))
+            self.post(self.set_nodes, addrs, routed)
+            self.ui.log("%d nodes: %s" % (len(addrs), " ".join(
+                otacfg.short_name(a) + ("" if a in routed else " (not in route table)") for a in addrs)))
             for i, a in enumerate(addrs):
                 self.ui.progress(i, len(addrs), "reading %s" % otacfg.short_name(a))
-                self.post(self.set_node_data, a, await otaflow.read_node(ctx, a))
+                if a in routed:
+                    self.post(self.set_node_data, a, await otaflow.read_node(ctx, a))
+                else:       # the border router has no route: the node cannot be reached
+                    self.post(self.set_node_data, a,
+                              {"status": None, "info": None, "error": "not in route table"})
         self.run("Refresh", job)
 
     def add_node(self):
@@ -276,6 +293,21 @@ class App:
             otacfg.save(self.cfg, self.cfg_path)
             self.refresh()
 
+    def forget_selected(self):
+        sel = self.selected()
+        if not sel:
+            return
+        for a in sel:
+            self.cfg["nodes"].pop(a, None)
+            if self.gone(a):
+                self.tree.delete(a)
+                self.data.pop(a, None)
+                self.log("%s forgotten" % otacfg.short_name(a))
+            else:
+                self.log("%s: stored App/role forgotten; it is in the route table and stays in the list"
+                         % otacfg.short_name(a))
+        otacfg.save(self.cfg, self.cfg_path)
+
     # ------------------------------------------------------------ selection and choices
 
     def selected(self):
@@ -284,6 +316,8 @@ class App:
     def choice(self, addr):
         """(app, role) of a node: configured, else what it reports."""
         c = self.cfg["nodes"].get(addr, {})
+        if not c.get("app"):        # an entry without App is only "known node", not a choice
+            c = {}
         st = self.data.get(addr, {}).get("status")
         app = c.get("app") or (st or {}).get("app", "")
         role = c.get("role")
@@ -300,11 +334,16 @@ class App:
         self.role_var.set(otacfg.ROLES[role][0])
 
     def on_choice(self, _event=None):
+        """Remember App/role of the selected node, only if they differ from what is shown as its choice."""
         sel = self.selected()
         if not sel:
             return
-        role = [n for n, _ in otacfg.ROLES].index(self.role_var.get()) if self.role_var.get() else 0
-        self.cfg["nodes"].setdefault(sel[0], {}).update(app=self.app_var.get().strip(), role=role)
+        app = self.app_var.get().strip()
+        name = self.role_var.get()
+        role = [n for n, _ in otacfg.ROLES].index(name) if name else 0
+        if not app or (app, role) == self.choice(sel[0]):
+            return
+        self.cfg["nodes"].setdefault(sel[0], {}).update(app=app, role=role)
         otacfg.save(self.cfg, self.cfg_path)
 
     # ------------------------------------------------------------ actions

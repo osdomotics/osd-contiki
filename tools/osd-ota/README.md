@@ -33,6 +33,11 @@ The configuration (PAN id, channel, border router address, osd-contiki directory
 4. The update is refused if the node reports another PAN id or channel than the configuration: the new image would
    leave the net (unless "allow PAN/channel change" is set).
 
+Nodes the border router no longer lists but that you added (Add node...) or gave an App/role are kept in the config and
+shown grey as "not in route table"; they are not contacted. **Forget node** removes them (a node that is still in the
+route table stays in the list, only its stored App/role is dropped). App and role of a node are stored only when you
+change them.
+
 The build runs `dmake clean` in the example directory first, so build products of that directory are replaced.
 
 ## ota/status
