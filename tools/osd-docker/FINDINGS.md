@@ -837,3 +837,17 @@ reply of the previous probe to the next one, so the 5-30 s class is uncertain):
 - `arduino-relaybox` and `arduino-distance` do not build (also without these changes): their
   Makefiles lack the `json` app that `../resources-common/res-rpl.c` needs; relaybox has no
   `ota-update` app either.
+
+## 15. OTA tool (2026-12-02)
+- `tools/osd-ota/` (see its README): `coapota.py` client, `otagui.py` Tk GUI. Measured: OTA of arduino-bme280
+  (91538 byte) to c715 in 230 s, of arduino-merkurboard (79944 byte) to c918 in 164 s (64 byte blocks, a leaf
+  and an always-on router). Reboot into the new partition 14 s. A second reboot without Set OK
+  returned c918 to the old partition (checked).
+- Observed once, not explained: during a GUI update of c918 the node answered `4.13 OutOfSequence` from
+  block 1223 of 1250 on (6 tries); the same upload ran through at the next attempt. An answer
+  OutOfSequence means the node's write offset is below the block sent (a reset of the node would do
+  that). The client now restarts the transfer at block 0 on OutOfSequence (twice at most).
+- GUI checks run (virtual display, real nodes): list from the border router, refusal for a partition not
+  marked ok, refusal for a PAN id different from the node's, Set OK, Update with build/upload/reboot/status
+  check, Reboot, settings dialog (input validation, saved file), Add node. Not run: the Update button of
+  several selected nodes at once; a node with two hops to the border router.

@@ -154,21 +154,39 @@ class Node:
             raise OtaError("image %d byte > partition size %d" % (len(image), i["size"]))
         return tp
 
-    async def upload(self, image, progress=None, retries=6):
-        """PUT /ota/update in 64 byte Block1 transfers."""
+    async def upload(self, image, progress=None, retries=6, restarts=2, log=None):
+        """PUT /ota/update in 64 byte Block1 transfers.
+
+        If the node answers OutOfSequence (it lost its write offset, for example after a reset)
+        the whole transfer starts again from block 0, at most `restarts` times."""
+        for run in range(restarts + 1):
+            try:
+                await self._upload_once(image, progress, retries)
+                return
+            except OtaError as e:
+                if "OutOfSequence" not in str(e) or run == restarts:
+                    raise
+                if log:
+                    log("node lost the upload offset (%s): restarting at block 0" % e)
+                await asyncio.sleep(5)
+
+    async def _upload_once(self, image, progress, retries):
         n = len(image)
         nblocks = (n + BLOCK - 1) // BLOCK
         for num in range(nblocks):
             chunk = image[num * BLOCK:(num + 1) * BLOCK]
             more = num < nblocks - 1
+            errs = []
             for attempt in range(retries):
                 try:
                     await self.request(Code.PUT, "/ota/update", chunk, cf=CF_OCTET,
                                        block1=BlockOption.BlockwiseTuple(num, more, BLOCK_SZX))
                     break
                 except OtaError as e:
+                    errs.append(str(e))
                     if attempt == retries - 1:
-                        raise OtaError("block %d/%d failed after %d tries: %s" % (num, nblocks, retries, e))
+                        raise OtaError("block %d/%d failed after %d tries: %s"
+                                       % (num, nblocks, retries, " | ".join(errs)))
             if progress:
                 progress(num + 1, nblocks)
 
