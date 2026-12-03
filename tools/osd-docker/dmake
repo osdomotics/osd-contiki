@@ -8,6 +8,16 @@
 #   ../../../tools/osd-docker/dmake arduino-example.osd-merkur-256.0-combined.hex \
 #        DEFINES=IEEE802154_CONF_PANID=0xbeef,CHANNEL_802_15_4=26
 #
+#   dmake flash [PART=0|1] [PORT=/dev/ttyUSB0] [HEX=file] [-n]
+#       Flash the built -combined image of the example in the current directory
+#       through the bootloader (serial, avrdude -D).  PART defaults to 0.
+#       Without HEX the file <EXE>.osd-merkur-256.<PART>-combined.hex is used; it
+#       must have been built before (DEFINES such as PAN id and channel are
+#       compiled in, nothing is built here).  -n only prints the command.
+#       The port must not be in use (a running tunslip6 owns the border router's).
+#       A partition-1 image written this way is only started if the bootloader
+#       selects partition 1 (boot_default); the partition-ok flag is not set.
+#
 # Build products land in the example directory (as with a native make), so
 # run "dmake clean" when you change DEFINES or switch between host and
 # container builds.  Requires the image: tools/osd-docker/oc.sh image
@@ -22,6 +32,50 @@ case "$HERE" in
     "$REPO"/*) rel="${HERE#"$REPO"/}" ;;
     *) echo "dmake: run it inside $REPO" >&2; exit 1 ;;
 esac
+
+if [ "${1:-}" = "flash" ]; then
+    shift
+    part=0; port=/dev/ttyUSB0; hex=""; dry=0
+    for a in "$@"; do
+        case "$a" in
+            PART=*|BOOTLOADER_PARTITION=*) part="${a#*=}" ;;
+            PORT=*) port="${a#PORT=}" ;;
+            HEX=*) hex="${a#HEX=}" ;;
+            -n) dry=1 ;;
+            *) echo "dmake flash: unknown argument '$a' (PART=0|1 PORT=dev HEX=file -n)" >&2; exit 2 ;;
+        esac
+    done
+    case "$part" in 0|1) ;; *) echo "dmake flash: PART must be 0 or 1" >&2; exit 2 ;; esac
+    if [ -z "$hex" ]; then
+        exe="$(sed -n 's/^[[:space:]]*\(EXE\|CONTIKI_PROJECT\)[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\2/p' Makefile 2>/dev/null | head -1)"
+        [ -n "$exe" ] || { echo "dmake flash: no EXE= in ./Makefile (run it in an example directory or give HEX=)" >&2; exit 2; }
+        hex="$exe.${TARGET:-osd-merkur-256}.$part-combined.hex"
+    fi
+    [ -f "$hex" ] || { echo "dmake flash: $hex not found; build it first:" >&2
+                       echo "  $0 BOOTLOADER_PARTITION=$part ${hex} DEFINES=..." >&2; exit 1; }
+    hex="$(readlink -f "$hex")"
+    cmd=(avrdude -p m256rfr2 -c stk500v2 -P "$port" -b 57600 -D -U "flash:w:$hex:i")
+    echo "flash partition $part: ${cmd[*]}"
+    [ "$dry" = 1 ] && exit 0
+    [ -e "$port" ] || { echo "dmake flash: $port does not exist" >&2; exit 1; }
+    for try in 1 2 3; do
+        if command -v avrdude >/dev/null; then
+            out="$(timeout 150 "${cmd[@]}" 2>&1 || true)"
+        else    # no avrdude on the host: use the one of the container
+            out="$(timeout 150 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --device="$port" \
+                   -v "$(dirname "$hex"):$(dirname "$hex"):ro" osd-contiki-build "${cmd[@]}" 2>&1 || true)"
+        fi
+        if echo "$out" | grep -q "verified"; then
+            echo "$out" | grep -E "bytes of flash|verified" | tail -2
+            exit 0
+        fi
+        echo "attempt $try failed: $(echo "$out" | grep -iE "timeout|error|can't|cannot|not in sync" | tail -1)" >&2
+        sleep 3
+    done
+    echo "dmake flash: failed after 3 attempts (port in use? board in the bootloader? see avrdude output):" >&2
+    echo "$out" | tail -8 >&2
+    exit 1
+fi
 
 exec docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$REPO:/repo" -w "/repo/$rel" osd-contiki-build \

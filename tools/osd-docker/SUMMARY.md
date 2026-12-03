@@ -16,6 +16,9 @@ and the nodes maintainable. The measurements and all numbers are in `FINDINGS.md
 
   `clean` is needed whenever `DEFINES` change. `BOOTLOADER_PARTITION=1` and the plain `.hex` (not `-combined`) give
   the image for an over-the-air update of a node that runs partition 0 (and the other way round).
+  `dmake flash [PART=0|1] [PORT=/dev/ttyUSB0] [HEX=file] [-n]` writes the built `-combined` image of the current
+  example through the bootloader (`avrdude -D`, three attempts, verified); PART defaults to 0, `-n` only prints the
+  command. Nothing is built by it, so build first with the `DEFINES` you want.
 - The bootloader (`stk500boot_atmega256rfr2`, branch `ten-years-after`) builds reproducibly in the same container
   and can be flashed with an AVR Dragon (`bl.sh`); the result is byte-identical to the router that was read out.
 - PAN id and channel are compile-time values (`PARAMETER_STORAGE 0`, EEPROM is not used). The default channel is 11;
