@@ -77,7 +77,36 @@ if [ "${1:-}" = "flash" ]; then
     exit 1
 fi
 
-exec docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+target="${TARGET:-osd-merkur-256}"
+
+# A goal like <exe>.<target>.1-combined.hex selects partition 1: derive
+# BOOTLOADER_PARTITION from it unless given explicitly.
+args=("$@")
+have_part=0; part=""; do_clean=0
+for a in "${args[@]}"; do
+    case "$a" in
+        BOOTLOADER_PARTITION=*) have_part=1 ;;
+        clean) do_clean=1 ;;
+        *."$target".[01]|*."$target".[01].*|*."$target".[01]-combined*)
+            p="${a#*."$target".}"; part="${p:0:1}" ;;
+    esac
+done
+if [ "$have_part" = 0 ] && [ -n "$part" ]; then
+    args+=("BOOTLOADER_PARTITION=$part")
+fi
+
+rc=0
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$REPO:/repo" -w "/repo/$rel" osd-contiki-build \
     faketime "${BL_DATE:-2020-07-14 12:00:00}" \
-    make TARGET="${TARGET:-osd-merkur-256}" "$@"
+    make TARGET="$target" "${args[@]}" || rc=$?
+
+# make clean only knows the active partition suffix: also remove the images
+# of every partition (<exe>.<target>.0, .1-combined, .hex, ...).
+if [ "$do_clean" = 1 ] && [ "$rc" = 0 ]; then
+    exe="$(sed -n 's/^[[:space:]]*\(EXE\|CONTIKI_PROJECT\)[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\2/p' Makefile 2>/dev/null | head -1)"
+    if [ -n "$exe" ]; then
+        rm -f -- "$exe.$target"*
+    fi
+fi
+exit "$rc"

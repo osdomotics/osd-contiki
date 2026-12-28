@@ -90,11 +90,6 @@ AUTOSTART_PROCESSES(&border_router_process,&webserver_nogui_process);
 #define BUF_USES_STACK 1
 #endif
 
-#define WEBSERVER_CONF_COPPER_LINKS 1
-#if WEBSERVER_CONF_COPPER_LINKS
-#define BUF_USES_STACK 1
-#endif
-
 PROCESS(webserver_nogui_process, "Web server");
 PROCESS_THREAD(webserver_nogui_process, ev, data)
 {
@@ -257,32 +252,6 @@ PT_THREAD(generate_routes(struct httpd_state *s))
     } else {
       ADD(")");
     }
-    SEND_STRING(&s->sout, buf);
-
-#if BUF_USES_STACK
-    bufptr = buf; bufend = bufptr + sizeof(buf);
-#else
-    blen = 0;
-#endif
-
-#if BUF_USES_STACK
-#if WEBSERVER_CONF_COPPER_LINKS
-    ADD(" -&gt; <a href=\"coap://[");
-    ipaddr_add(&r->ipaddr);
-    ADD("]\" target=\"_new\">copper");
-    ADD("</a>");
-#endif
-#else
-#if WEBSERVER_CONF_COPPER_LINKS
-    ADD(" -&gt; <a href=http://[");
-    ipaddr_add(&r->ipaddr);
-    ADD("]\" target=\"_new\">copper");
-    SEND_STRING(&s->sout, buf); //TODO: why tunslip6 needs an output here, wpcapslip does not
-    blen = 0;
-    ADD("</a>");
-#endif
-#endif
-
     ADD("\n");
     SEND_STRING(&s->sout, buf);
 

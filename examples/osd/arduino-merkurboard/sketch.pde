@@ -16,7 +16,9 @@ extern "C" {
 #include "net/netstack.h"
 #include "ota-update.h"
 
-extern resource_t res_led, res_battery, res_cputemp;
+extern resource_t res_led, res_battery, res_cputemp, res_nbt,
+  res_routes,
+  res_smallest_rssi;;
 
 uint8_t led_pin=4;
 uint8_t led_status;
@@ -34,6 +36,9 @@ void setup (void)
     rest_activate_resource (&res_led, "s/led");
     rest_activate_resource (&res_battery, "s/battery");
     rest_activate_resource (&res_cputemp, "s/cputemp");
+    rest_activate_resource (&res_nbt,           "s/nbt");
+    rest_activate_resource (&res_routes,        "s/routes");
+    rest_activate_resource (&res_smallest_rssi, "s/min_rssi");
     OTA_ACTIVATE_RESOURCES();
     #pragma GCC diagnostic pop
 
